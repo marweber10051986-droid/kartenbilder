@@ -2821,7 +2821,7 @@ function rk_cs_prices_page() {
 			const names=[...new Set(recs.map(r=>r.parallel_name).filter(Boolean))].filter(n=>t.includes(n.toLowerCase())).sort((a,b)=>b.length-a.length);
 			if(names.length) return {basis:names[0],recs:recs.filter(r=>r.parallel_name===names[0])};
 			// Parallel im Titel, aber nicht in den Daten: nicht auf Base zurückfallen, sonst wäre der Wert falsch.
-			if(/(foil|refractor|glitter|mirror|prizm|pixel|crackle|holo|wave|shimmer|\/\d+|gold|silver|purple|pink|green|blue|red|orange|black|aqua|rainbow|x-fract|pandora|voltaic|parallel|sapphire|lava|disco)/i.test(title.replace(/(Green Bay|Red Sox|Blue Jays|Red Wings|Golden State|Orange County|White Sox)/gi,''))) return {basis:'Parallel fehlt',recs:[]};
+			if(/(foil|refractor|glitter|mirror|prizm|pixel|crackle|holo|shimmer|\/\d+|\b(gold|silver|purple|pink|green|blue|red|orange|black|aqua|rainbow|wave|lava|disco|sapphire)\b|x-fract|pandora|voltaic|parallel)/i.test(title.replace(/(Green Bay|Red Sox|Blue Jays|Red Wings|Golden State|Orange County|White Sox)/gi,''))) return {basis:'Parallel fehlt',recs:[]};
 			return {basis:'Base',recs:recs.filter(r=>!r.parallel_name)};
 		}
 		function fill(tr,recs,label){
