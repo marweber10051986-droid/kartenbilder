@@ -2515,15 +2515,15 @@ add_action( 'init', function () {
 		exit;
 	}
 }, 0 );
-function rk_indexnow_send( $urls ) {
+function rk_indexnow_send( $urls, $blocking = true ) {
 	$urls = array_values( array_unique( array_filter( (array) $urls ) ) );
 	if ( ! $urls ) return 0;
 	$host = wp_parse_url( home_url(), PHP_URL_HOST );
 	$sent = 0;
 	foreach ( array_chunk( $urls, 9000 ) as $chunk ) {
 		$r = wp_remote_post( 'https://api.indexnow.org/indexnow', array(
-			'timeout'  => 20,
-			'blocking' => true,
+			'timeout'  => $blocking ? 20 : 1,
+			'blocking' => $blocking,
 			'headers'  => array( 'Content-Type' => 'application/json; charset=utf-8' ),
 			'body'     => wp_json_encode( array( 'host' => $host, 'key' => RK_INDEXNOW_KEY, 'keyLocation' => home_url( '/' . RK_INDEXNOW_KEY . '.txt' ), 'urlList' => $chunk ) ),
 		) );
@@ -2540,7 +2540,7 @@ add_action( 'save_post', function ( $id, $post ) {
 }, 20, 2 );
 add_action( 'shutdown', function () {
 	if ( ! empty( $GLOBALS['rk_indexnow_queue'] ) ) {
-		rk_indexnow_send( $GLOBALS['rk_indexnow_queue'] );
+		rk_indexnow_send( $GLOBALS['rk_indexnow_queue'], false );
 	}
 } );
 add_action( 'rest_api_init', function () {
