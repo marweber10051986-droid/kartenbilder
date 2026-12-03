@@ -113,6 +113,38 @@ add_filter( 'woocommerce_product_tabs', function ( $tabs ) {
 	return $tabs;
 }, 98 );
 
+/* Eine Karte im rk-ng Raster (Frisch gezogen, Empfehlungen). */
+function rk_ng_item( $p, $n = 99, $eager = 10 ) {
+	$set    = trim( (string) $p->get_attribute( 'Set' ) );
+	$nr     = trim( (string) $p->get_attribute( 'Kartennummer' ) );
+	$var    = trim( (string) $p->get_attribute( 'Variante' ) );
+	$player = trim( (string) $p->get_attribute( 'Spieler' ) );
+	$team   = trim( (string) $p->get_attribute( 'Team' ) );
+	$name   = $p->get_name();
+	if ( '' === $player ) {
+		$player = trim( preg_replace( '/\s+#.*$/', '', $name ) );
+	}
+	$line = $set;
+	if ( '' !== $var && 'base' !== strtolower( $var ) ) {
+		$line .= ( $line ? ' · ' : '' ) . $var;
+	}
+	if ( '' !== $nr ) {
+		$line .= ( $line ? ' ' : '' ) . '#' . ltrim( $nr, '#' );
+	}
+	if ( '' === $line ) {
+		$line = $name;
+	}
+	$rc     = ( false !== stripos( $name, 'Rookie' ) ) ? '<i class="rk-ng__rc">RC</i>' : '';
+	$img_id = $p->get_image_id();
+	$img    = $img_id ? wp_get_attachment_image( $img_id, 'medium', false, array( 'loading' => ( $n <= $eager ? 'eager' : 'lazy' ), 'alt' => $name, 'sizes' => '(max-width: 640px) 45vw, 220px' ) ) : wc_placeholder_img( 'woocommerce_single' );
+	return '<li class="rk-ng__item"><a href="' . esc_url( $p->get_permalink() ) . '" title="' . esc_attr( $name ) . '">'
+		. '<span class="rk-ng__img">' . $img . '</span>'
+		. '<span class="rk-ng__set">' . esc_html( $line ) . '</span>'
+		. '<span class="rk-ng__name">' . esc_html( $player ) . $rc . ( $team ? '<small>' . esc_html( $team ) . '</small>' : '' ) . '</span>'
+		. '<span class="rk-ng__price">' . wp_kses_post( $p->get_price_html() ) . '</span>'
+		. '</a></li>';
+}
+
 /** Auto scrolling carousel with the newest products. */
 /* Frisch gezogen als Raster wie "Recently Added": Set Zeile, Spieler, Preis (27.11.2026) */
 function rk_latest_grid( $limit = 20 ) {
@@ -137,34 +169,7 @@ function rk_latest_grid( $limit = 20 ) {
 	$n     = 0;
 	foreach ( $products as $p ) {
 		$n++;
-		$set    = trim( (string) $p->get_attribute( 'Set' ) );
-		$nr     = trim( (string) $p->get_attribute( 'Kartennummer' ) );
-		$var    = trim( (string) $p->get_attribute( 'Variante' ) );
-		$player = trim( (string) $p->get_attribute( 'Spieler' ) );
-		$team   = trim( (string) $p->get_attribute( 'Team' ) );
-		$name   = $p->get_name();
-		if ( '' === $player ) {
-			$player = trim( preg_replace( '/\s+#.*$/', '', $name ) );
-		}
-		$line = $set;
-		if ( '' !== $var && 'base' !== strtolower( $var ) ) {
-			$line .= ( $line ? ' · ' : '' ) . $var;
-		}
-		if ( '' !== $nr ) {
-			$line .= ( $line ? ' ' : '' ) . '#' . ltrim( $nr, '#' );
-		}
-		if ( '' === $line ) {
-			$line = $name;
-		}
-		$rc     = ( false !== stripos( $name, 'Rookie' ) ) ? '<i class="rk-ng__rc">RC</i>' : '';
-		$img_id = $p->get_image_id();
-		$img    = $img_id ? wp_get_attachment_image( $img_id, 'medium', false, array( 'loading' => ( $n <= 10 ? 'eager' : 'lazy' ), 'alt' => $name, 'sizes' => '(max-width: 640px) 45vw, 220px' ) ) : wc_placeholder_img( 'woocommerce_single' );
-		$items .= '<li class="rk-ng__item"><a href="' . esc_url( $p->get_permalink() ) . '" title="' . esc_attr( $name ) . '">'
-			. '<span class="rk-ng__img">' . $img . '</span>'
-			. '<span class="rk-ng__set">' . esc_html( $line ) . '</span>'
-			. '<span class="rk-ng__name">' . esc_html( $player ) . $rc . ( $team ? '<small>' . esc_html( $team ) . '</small>' : '' ) . '</span>'
-			. '<span class="rk-ng__price">' . wp_kses_post( $p->get_price_html() ) . '</span>'
-			. '</a></li>';
+		$items .= rk_ng_item( $p, $n );
 	}
 	return '<div class="rk-ng">' . ( $chips ? '<nav class="rk-ng__chips" aria-label="Neu nach Kategorie">' . $chips . '</nav>' : '' ) . '<ul class="rk-ng__grid">' . $items . '</ul></div>';
 }
@@ -2359,7 +2364,7 @@ function rk_mega_sale_banner() {
 }
 add_filter( 'render_block_core/html', function ( $content ) {
 	if ( is_front_page() && false !== strpos( $content, 'rk-section rk-lg' ) && false === strpos( $content, 'rk-mega' ) ) {
-		// Holy Grails (03.12.2026) direkt vor "Such dir deine Liga aus", Mega Sale bleibt danach.
+		// Empfehlungen (03.12.2026, vorher Holy Grails) direkt vor "Such dir deine Liga aus", Mega Sale bleibt danach.
 		$at = strpos( $content, 'rk-section rk-lg' );
 		$at = strrpos( substr( $content, 0, $at ), '<section' );
 		if ( false === $at ) {
@@ -2371,14 +2376,14 @@ add_filter( 'render_block_core/html', function ( $content ) {
 }, 20 );
 
 /* ------------------------------------------------------------------
- * Holy Grails (28.11.2026, neu gestaltet 03.12.): vor "Such dir deine Liga aus", die großen Namen.
- * Alle Karten ab 5 € (ohne Mega Sale), als "Slabs" mit Label.
- * Auswahl: 7 zufällige aus den 30 teuersten (alle 12 h neu), nach Preis sortiert, die teuerste groß.
- * Alle ansehen: /shop/?grails=1
+ * Empfehlungen (03.12.2026, ersetzt Holy Grails): schlichter Abschnitt
+ * vor "Such dir deine Liga aus". Alle Karten über 7 € (ohne Mega Sale),
+ * teuerste zuerst, als scrollbare Reihe im Stil von "Frisch gezogen".
+ * Alle ansehen: /shop/?empfehlungen=1 (alter Link ?grails=1 geht weiter).
  * ------------------------------------------------------------------ */
-define( 'RK_GRAIL_MIN', 5 );
+define( 'RK_EMP_MIN', 7 );
 
-function rk_grail_query_args( $limit ) {
+function rk_emp_query_args( $limit ) {
 	return array(
 		'post_type'      => 'product',
 		'post_status'    => 'publish',
@@ -2390,7 +2395,7 @@ function rk_grail_query_args( $limit ) {
 		'order'          => 'DESC',
 		'meta_query'     => array(
 			'relation' => 'AND',
-			array( 'key' => '_price', 'value' => RK_GRAIL_MIN, 'compare' => '>=', 'type' => 'DECIMAL(10,2)' ),
+			array( 'key' => '_price', 'value' => RK_EMP_MIN, 'compare' => '>', 'type' => 'DECIMAL(10,2)' ),
 			array( 'key' => '_stock_status', 'value' => 'instock' ),
 		),
 		'tax_query'      => array(
@@ -2400,143 +2405,59 @@ function rk_grail_query_args( $limit ) {
 	);
 }
 
-function rk_grail_data() {
-	$data = get_transient( 'rk_grail_data' );
-	if ( false === $data ) {
-		$top = get_posts( rk_grail_query_args( 30 ) );
-		$cnt = new WP_Query( array_merge( rk_grail_query_args( 1 ), array( 'no_found_rows' => false ) ) );
-		shuffle( $top );
-		$data = array( 'ids' => array_slice( $top, 0, 10 ), 'count' => (int) $cnt->found_posts );
-		set_transient( 'rk_grail_data', $data, 12 * HOUR_IN_SECONDS );
+function rk_emp_ids() {
+	$ids = get_transient( 'rk_emp_ids' );
+	if ( false === $ids ) {
+		$ids = get_posts( rk_emp_query_args( 60 ) );
+		set_transient( 'rk_emp_ids', $ids, HOUR_IN_SECONDS );
 	}
-	return $data;
+	return (array) $ids;
 }
 
 function rk_grail_banner() {
-	$data = rk_grail_data();
-	$ids  = array();
-	foreach ( (array) $data['ids'] as $id ) {
-		if ( 'publish' === get_post_status( $id ) && 'instock' === get_post_meta( $id, '_stock_status', true ) && has_post_thumbnail( $id ) ) {
-			$ids[] = $id;
+	$products = array();
+	foreach ( rk_emp_ids() as $id ) {
+		$p = wc_get_product( $id );
+		if ( $p && 'publish' === $p->get_status() && $p->is_in_stock() && (float) $p->get_price() > RK_EMP_MIN ) {
+			$products[] = $p;
 		}
 	}
-	if ( count( $ids ) < 4 ) {
+	if ( count( $products ) < 3 ) {
 		return '';
 	}
-	$ids = array_slice( $ids, 0, 7 );
-	usort( $ids, function ( $a, $b ) {
-		return (float) get_post_meta( $b, '_price', true ) <=> (float) get_post_meta( $a, '_price', true );
-	} );
-	$link  = add_query_arg( 'grails', '1', wc_get_page_permalink( 'shop' ) );
-	$slabs = '';
-	foreach ( $ids as $i => $id ) {
-		$p      = wc_get_product( $id );
-		$title  = $p->get_name();
-		$player = trim( (string) $p->get_attribute( 'Spieler' ) );
-		if ( false !== strpos( $title, '#' ) ) {
-			if ( '' === $player ) {
-				$player = trim( preg_replace( '/\s#.*$/u', '', $title ) );
-			}
-			$player = trim( preg_replace( '/\s+Rookie$/u', '', $player ) );
-			$rest   = trim( preg_replace( '/^.*?#\S+\s*/u', '', $title ) );
-		} else {
-			// TCG Titel ohne #: Name bis zum ersten Wort mit Ziffer, Rest darunter.
-			$w = preg_split( '/\s+/u', preg_replace( '/\s+-\s+/u', ' ', $title ) );
-			$n = array();
-			while ( $w && ! preg_match( '/\d/u', $w[0] ) && count( $n ) < 3 ) {
-				$n[] = array_shift( $w );
-			}
-			$player = $n ? implode( ' ', $n ) : $title;
-			$rest   = implode( ' ', $w );
-		}
-		$rest  = preg_replace( '/\s+(NFL|NBA|MLB|NHL)$/u', '', $rest );
-		$num   = preg_match( '/#(\S+)/u', $title, $m ) ? '#' . $m[1] : '';
-		$rest  = preg_replace( '/^#\S+\s*/u', '', $rest );
-		$price = number_format( (float) $p->get_price(), 2, ',', '.' ) . ' €';
-		$img   = get_the_post_thumbnail_url( $id, 0 === $i ? 'large' : 'medium' );
-		$slabs .= '<li class="rk-grail__it' . ( 0 === $i ? ' rk-grail__it--top' : '' ) . '"><a class="rk-grail__slab" href="' . esc_url( get_permalink( $id ) ) . '">'
-			. '<span class="rk-grail__label">'
-			. '<span class="rk-grail__no">Grail ' . sprintf( '%02d', $i + 1 ) . '</span>'
-			. '<b class="rk-grail__nm">' . esc_html( $player ) . '</b>'
-			. '<span class="rk-grail__ls">' . esc_html( trim( $num . ' ' . wp_trim_words( $rest, 6, '…' ) ) ) . '</span>'
-			. '<i class="rk-grail__pr">' . esc_html( $price ) . '</i>'
-			. '</span>'
-			. '<span class="rk-grail__win"><img src="' . esc_url( $img ) . '" alt="' . esc_attr( $title ) . '" width="226" height="300" loading="' . ( $i < 4 ? 'eager' : 'lazy' ) . '" decoding="async"></span>'
-			. '</a></li>';
+	$items = '';
+	foreach ( $products as $i => $p ) {
+		$items .= rk_ng_item( $p, $i + 1, 5 );
 	}
-	$gold = 'linear-gradient(100deg,#f7e3a8 0%,#d6aa4a 30%,#fff4d2 48%,#b8862b 68%,#f2d488 100%)';
+	$link = add_query_arg( 'empfehlungen', '1', wc_get_page_permalink( 'shop' ) );
 	$css  = '<style>'
-	. '.rk-grail{max-width:var(--wp--style--global--content-size,1180px);margin:34px auto 0!important;padding:0 var(--wp--style--root--padding-right,20px);box-sizing:content-box}'
-	. '.rk-grail__box{position:relative;isolation:isolate;overflow:hidden;padding:64px 56px 48px;background:#070707;color:#fff;border:1px solid transparent;background-image:linear-gradient(#070707,#070707),' . $gold . ';background-origin:border-box;background-clip:padding-box,border-box;box-shadow:0 30px 80px -30px rgba(214,170,74,.45)}'
-	. '.rk-grail__box::before{content:"";position:absolute;inset:0;z-index:-2;background:radial-gradient(55% 60% at 50% 0%,rgba(214,170,74,.24),transparent 70%),radial-gradient(40% 50% at 0% 100%,rgba(214,170,74,.10),transparent 70%),radial-gradient(40% 50% at 100% 100%,rgba(214,170,74,.10),transparent 70%)}'
-	. '.rk-grail__box::after{content:"";position:absolute;inset:12px;z-index:-1;border:1px solid rgba(214,170,74,.28);pointer-events:none}'
-	. '.rk-grail__cn{position:absolute;width:26px;height:26px;border-color:#d6aa4a;border-style:solid;border-width:0;z-index:0;pointer-events:none}'
-	. '.rk-grail__cn--tl{top:20px;left:20px;border-top-width:2px;border-left-width:2px}.rk-grail__cn--tr{top:20px;right:20px;border-top-width:2px;border-right-width:2px}'
-	. '.rk-grail__cn--bl{bottom:20px;left:20px;border-bottom-width:2px;border-left-width:2px}.rk-grail__cn--br{bottom:20px;right:20px;border-bottom-width:2px;border-right-width:2px}'
-	. '.rk-grail__head{text-align:center;max-width:720px;margin:0 auto 40px}'
-	. '.rk-grail__kick{display:inline-flex;align-items:center;gap:14px;font-family:var(--rk-mono);font-size:12px;font-weight:700;letter-spacing:.28em;text-transform:uppercase;color:#d6aa4a;margin-bottom:16px}'
-	. '.rk-grail__kick::before,.rk-grail__kick::after{content:"";width:46px;height:1px;background:linear-gradient(90deg,transparent,#d6aa4a)}'
-	. '.rk-grail__kick::after{transform:scaleX(-1)}'
-	. '.rk-grail__h{font-family:var(--rk-display)!important;font-weight:800;text-transform:uppercase;font-size:clamp(52px,8vw,118px)!important;line-height:.84!important;letter-spacing:.01em;margin:0!important;background:' . $gold . ';background-size:240% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:rkGold 8s ease-in-out infinite;filter:drop-shadow(0 6px 24px rgba(214,170,74,.25))}'
-	. '@keyframes rkGold{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}'
-	. '.rk-grail__sub{margin:20px auto 0;font-family:Georgia,"Times New Roman",serif;font-style:italic;font-size:18px;line-height:1.5;color:#d9d2c0}'
-	. '.rk-grail__row{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:auto auto;gap:18px}'
-	. '.rk-grail__it{margin:0;min-width:0}'
-	. '.rk-grail__it--top{grid-row:span 2;grid-column:span 2}'
-	. '.rk-grail__slab{position:relative;box-sizing:border-box;display:flex;flex-direction:column;height:100%;padding:8px;border-radius:12px;background:linear-gradient(160deg,rgba(255,255,255,.20),rgba(255,255,255,.05) 40%,rgba(255,255,255,.12));box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 16px 34px rgba(0,0,0,.6);text-decoration:none!important;color:inherit;transition:transform .35s ease,box-shadow .35s ease}'
-	. '.rk-grail__slab:hover{transform:translateY(-6px);box-shadow:inset 0 0 0 1px rgba(214,170,74,.9),0 26px 46px rgba(0,0,0,.65),0 0 34px -6px rgba(214,170,74,.45)}'
-	. '.rk-grail__it--top .rk-grail__slab{background:linear-gradient(160deg,#f2d488,#8a6420 45%,#e9c66e 70%,#a87a2a);box-shadow:0 22px 50px rgba(0,0,0,.7),0 0 60px -14px rgba(214,170,74,.55)}'
-	. '.rk-grail__label{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"no pr" "nm nm" "ls ls";align-items:center;gap:4px 8px;min-width:0;background:linear-gradient(180deg,#151515,#0c0c0c);color:#f3e6c4;border-radius:6px 6px 2px 2px;padding:8px 10px 8px;border:1px solid rgba(214,170,74,.45);border-bottom:2px solid #d6aa4a;min-height:88px;align-content:start}'
-	. '.rk-grail__no{grid-area:no;font-family:var(--rk-mono);font-size:9px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:#a8893f}'
-	. '.rk-grail__pr{grid-area:pr;font-style:normal;font-family:var(--rk-display);font-weight:800;font-size:15px;line-height:1;white-space:nowrap;background:' . $gold . ';-webkit-background-clip:text;background-clip:text;color:transparent}'
-	. '.rk-grail__nm{grid-area:nm;font-family:var(--rk-display);font-weight:800;text-transform:uppercase;font-size:14px;line-height:1.05;letter-spacing:.02em;color:#fff;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-width:0}'
-	. '.rk-grail__ls{grid-area:ls;font-family:var(--rk-mono);font-size:10px;line-height:1.25;max-height:2.5em;color:#9d9686;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}'
-	. '.rk-grail__it--top .rk-grail__label{min-height:0;padding:12px 14px}'
-	. '.rk-grail__it--top .rk-grail__nm{font-size:clamp(20px,2.1vw,28px)}.rk-grail__it--top .rk-grail__pr{font-size:clamp(20px,2vw,26px)}.rk-grail__it--top .rk-grail__no{font-size:11px;color:#d6aa4a}.rk-grail__it--top .rk-grail__ls{font-size:12px}'
-	. '.rk-grail__win{position:relative;flex:1 1 auto;display:grid;place-items:center;margin-top:8px;padding:10px 8px;border-radius:3px 3px 7px 7px;background:radial-gradient(80% 60% at 50% 40%,#1d1d1d,#0b0b0b);aspect-ratio:3/4;overflow:hidden}'
-	. '.rk-grail__it--top .rk-grail__win{aspect-ratio:auto;min-height:320px;padding:0}'
-	. '.rk-grail__it--top .rk-grail__win img{position:absolute;top:20px;bottom:20px;left:0;right:0;margin:auto!important;height:calc(100% - 40px)!important;max-width:calc(100% - 40px)!important;object-fit:contain}'
-	. '.rk-grail__win img{width:auto!important;height:100%!important;max-width:100%!important;max-height:100%!important;object-fit:contain;margin:0!important;aspect-ratio:226/300;display:block;filter:drop-shadow(0 8px 16px rgba(0,0,0,.6))}'
-	. '.rk-grail__win::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(255,240,200,.22) 50%,transparent 65%);transform:translateX(-120%);transition:transform .8s ease}'
-	. '.rk-grail__slab:hover .rk-grail__win::after{transform:translateX(120%)}'
-	. '.rk-grail__foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px 28px;margin-top:40px;padding-top:28px;border-top:1px solid rgba(214,170,74,.22)}'
-	. '.rk-grail__n{font-family:var(--rk-mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#a39b87}'
-	. '.rk-grail__n b{font-family:var(--rk-display);font-size:30px;letter-spacing:0;margin-right:8px;vertical-align:-4px;background:' . $gold . ';-webkit-background-clip:text;background-clip:text;color:transparent}'
-	. '.rk-grail__btn{display:inline-flex;align-items:center;gap:12px;background:' . $gold . ';background-size:200% 100%;color:#0a0a0a!important;font-family:var(--rk-mono);font-size:13px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;padding:17px 28px;text-decoration:none!important;border:0;box-shadow:0 10px 30px -10px rgba(214,170,74,.7);transition:background-position .5s ease,transform .2s ease}'
-	. '.rk-grail__btn:hover{background-position:100% 0;transform:translateY(-2px)}'
-	. '.rk-grail__trust{width:100%;text-align:center;font-family:var(--rk-mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#7d7666}'
-	. '@media(max-width:1080px){.rk-grail__box{padding:56px 32px 40px}.rk-grail__row{grid-template-columns:repeat(4,minmax(0,1fr))}.rk-grail__it:nth-child(n+6){display:none}}'
-	. '@media(max-width:700px){.rk-grail{padding:0 16px}.rk-grail__box{padding:44px 0 32px}.rk-grail__cn{width:18px;height:18px}.rk-grail__cn--tl,.rk-grail__cn--tr{top:14px}.rk-grail__cn--bl,.rk-grail__cn--br{bottom:14px}.rk-grail__cn--tl,.rk-grail__cn--bl{left:14px}.rk-grail__cn--tr,.rk-grail__cn--br{right:14px}.rk-grail__box::after{inset:8px}'
-	. '.rk-grail__head{padding:0 26px;margin-bottom:26px}.rk-grail__kick{letter-spacing:.2em;font-size:11px}.rk-grail__kick::before,.rk-grail__kick::after{width:24px}.rk-grail__sub{font-size:16px}'
-	. '.rk-grail__row{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:26px;gap:12px;padding:4px 26px 12px;scrollbar-width:none}.rk-grail__row::-webkit-scrollbar{display:none}'
-	. '.rk-grail__it,.rk-grail__it:nth-child(n+6){display:block;flex:0 0 46%;scroll-snap-align:start}.rk-grail__it--top{flex-basis:64%}.rk-grail__it--top .rk-grail__win{aspect-ratio:3/4;min-height:0;padding:14px}.rk-grail__it--top .rk-grail__win img{position:static;height:100%!important;max-width:100%!important}'
-	. '.rk-grail__foot{margin:24px 26px 0;padding-top:22px}.rk-grail__btn{width:100%;justify-content:center}}'
-	. '.rk-grail + .rk-section{padding-top:64px!important}'
-	. '@media(prefers-reduced-motion:reduce){.rk-grail__h{animation:none}.rk-grail__slab,.rk-grail__win::after,.rk-grail__btn{transition:none}}'
+	. '.rk-emp .rk-ng__grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px;padding-bottom:12px;scrollbar-width:thin}'
+	. '.rk-emp .rk-ng__item{flex:0 0 calc((100% - 64px) / 5);scroll-snap-align:start;min-width:0}'
+	. '@media(max-width:1150px){.rk-emp .rk-ng__item{flex-basis:calc((100% - 48px) / 4)}}'
+	. '@media(max-width:900px){.rk-emp .rk-ng__item{flex-basis:calc((100% - 32px) / 3)}}'
+	. '@media(max-width:640px){.rk-emp .rk-ng__grid{gap:10px}.rk-emp .rk-ng__item{flex-basis:44%}}'
 	. '</style>';
-	return $css . '<section class="rk-grail" aria-labelledby="rk-grail-h"><div class="rk-grail__box">'
-		. '<span class="rk-grail__cn rk-grail__cn--tl" aria-hidden="true"></span><span class="rk-grail__cn rk-grail__cn--tr" aria-hidden="true"></span><span class="rk-grail__cn rk-grail__cn--bl" aria-hidden="true"></span><span class="rk-grail__cn rk-grail__cn--br" aria-hidden="true"></span>'
-		. '<div class="rk-grail__head">'
-		. '<span class="rk-grail__kick">Die großen Namen</span>'
-		. '<h2 class="rk-grail__h" id="rk-grail-h">Holy Grails</h2>'
-		. '<p class="rk-grail__sub">Stars, Legenden, Rookies, Parallels und nummerierte Karten ab ' . RK_GRAIL_MIN . ' €. Jede gibt es nur einmal.</p>'
-		. '</div>'
-		. '<ul class="rk-grail__row">' . $slabs . '</ul>'
-		. '<div class="rk-grail__foot">'
-		. '<span class="rk-grail__n"><b>' . (int) $data['count'] . '</b>Holy Grails im Shop</span>'
-		. '<a class="rk-grail__btn" href="' . esc_url( $link ) . '">Alle Holy Grails ansehen <span aria-hidden="true">→</span></a>'
-		. '<span class="rk-grail__trust">Einzelstücke · echte Scans · sicher im Toploader verschickt</span>'
-		. '</div>'
-		. '</div></section>';
+	return $css . '<section class="rk-section rk-emp" aria-labelledby="rk-emp-h">'
+		. '<div class="rk-section__head"><div>'
+		. '<h2 class="rk-h2" id="rk-emp-h">Empfehlungen<span class="rk-red">.</span></h2>'
+		. '<p class="rk-section__lead">Stars, Legenden, Rookies und seltene Parallels über ' . RK_EMP_MIN . ' €. Jede Karte gibt es nur einmal.</p>'
+		. '</div><a class="rk-link-arrow" href="' . esc_url( $link ) . '">Alle ' . count( $products ) . ' ansehen <span aria-hidden="true">↗</span></a></div>'
+		. '<div class="rk-ng"><ul class="rk-ng__grid">' . $items . '</ul></div>'
+		. '</section>';
 }
-add_action( 'woocommerce_update_product', function () { delete_transient( 'rk_grail_data' ); } );
+add_action( 'woocommerce_update_product', function () { delete_transient( 'rk_emp_ids' ); } );
+add_action( 'woocommerce_new_product', function () { delete_transient( 'rk_emp_ids' ); } );
 
-/* /shop/?grails=1: alle Karten ab 5 €, teuerste zuerst, mit eigener Überschrift. */
+function rk_emp_active() {
+	return ! empty( $_GET['empfehlungen'] ) || ! empty( $_GET['grails'] );
+}
+
+/* /shop/?empfehlungen=1: alle Karten über 7 €, teuerste zuerst, mit eigener Überschrift. */
 add_action( 'pre_get_posts', function ( $q ) {
-	if ( is_admin() || ! $q->is_main_query() || empty( $_GET['grails'] ) ) return;
+	if ( is_admin() || ! $q->is_main_query() || ! rk_emp_active() ) return;
 	if ( ! ( function_exists( 'is_shop' ) && ( is_shop() || is_product_taxonomy() ) ) ) return;
 	$mq   = (array) $q->get( 'meta_query' );
-	$mq[] = array( 'key' => '_price', 'value' => RK_GRAIL_MIN, 'compare' => '>=', 'type' => 'DECIMAL(10,2)' );
+	$mq[] = array( 'key' => '_price', 'value' => RK_EMP_MIN, 'compare' => '>', 'type' => 'DECIMAL(10,2)' );
 	$q->set( 'meta_query', $mq );
 	$tq   = (array) $q->get( 'tax_query' );
 	$tq[] = array( 'taxonomy' => 'product_cat', 'field' => 'slug', 'terms' => array( 'pokemon-mega-sale' ), 'operator' => 'NOT IN' );
@@ -2548,14 +2469,14 @@ add_action( 'pre_get_posts', function ( $q ) {
 	}
 }, 30 );
 add_filter( 'woocommerce_page_title', function ( $t ) {
-	return ! empty( $_GET['grails'] ) ? 'Holy Grails' : $t;
+	return rk_emp_active() ? 'Empfehlungen' : $t;
 } );
 add_filter( 'get_the_archive_title', function ( $t ) {
-	return ( ! empty( $_GET['grails'] ) && function_exists( 'is_shop' ) && is_shop() ) ? 'Holy Grails' : $t;
+	return ( rk_emp_active() && function_exists( 'is_shop' ) && is_shop() ) ? 'Empfehlungen' : $t;
 }, 30 );
 add_action( 'woocommerce_archive_description', function () {
-	if ( empty( $_GET['grails'] ) ) return;
-	echo '<p class="rk-grail-intro" style="max-width:640px;margin:6px 0 18px;font-size:16px;opacity:.85">Die großen Namen im Shop: alle Karten ab ' . RK_GRAIL_MIN . ' €, die teuersten zuerst. Stars, Legenden, Rookies, Parallels und nummerierte Karten, jede ein Einzelstück mit echten Scans.</p>';
+	if ( ! rk_emp_active() ) return;
+	echo '<p class="rk-emp-intro" style="max-width:640px;margin:6px 0 18px;font-size:16px;opacity:.85">Unsere Empfehlungen: alle Karten über ' . RK_EMP_MIN . ' €, die teuersten zuerst. Stars, Legenden, Rookies und seltene Parallels, jede ein Einzelstück mit echten Scans.</p>';
 }, 5 );
 
 /* ------------------------------------------------------------------
