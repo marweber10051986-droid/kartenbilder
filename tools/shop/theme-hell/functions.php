@@ -673,16 +673,22 @@ add_action( 'woocommerce_single_product_summary', function () {
 	echo rk_ebay_css() . '<div class="rk-ebp"><span class="rk-eb__stars" aria-hidden="true">★★★★★</span><span>' . (int) $s['quote'] . ' % positive Bewertungen auf <a href="' . esc_url( $s['profil'] ) . '" target="_blank" rel="noopener">eBay</a>, raus innerhalb von 1 Werktag</span></div>'; // phpcs:ignore
 }, 35 );
 
-/* Direkt unter dem Preis: Gratisversand ab 70 € (Mengenrabatt am 27.11.2026 beendet) */
+/* Direkt unter dem Preis: Mengenrabatt (wieder seit 03.12.2026) und Gratisversand ab 70 € */
 add_action( 'woocommerce_single_product_summary', function () {
 	$shop = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'shop' ) : home_url( '/' );
 	echo '<div class="rk-pv">'
+		. '<div class="rk-pv__row"><span class="rk-pv__ic" aria-hidden="true">%</span><span><b>Mengenrabatt</b> 5 % ab 5 Karten, 10 % ab 10, 20 % ab 15. Wird im Warenkorb automatisch abgezogen.</span></div>'
 		. '<div class="rk-pv__row"><span class="rk-pv__ic" aria-hidden="true">€</span><span><b>Ab 70 €</b> versandkostenfrei in DE, darunter nur 1,10 € pro Bestellung.</span></div>'
-		. '<a class="rk-pv__more" href="' . esc_url( $shop ) . '">Mehr Karten entdecken <span aria-hidden="true">↗</span></a>'
+		. '<a class="rk-pv__more" href="' . esc_url( $shop ) . '">Mehr Karten sammeln und sparen <span aria-hidden="true">↗</span></a>'
 		. '</div>'; // phpcs:ignore
 }, 11 );
 
-/* Mengenrabatt Fortschritt im Warenkorb: seit 27.11.2026 aus (Mengenrabatt beendet) */
+/* Mengenrabatt wieder an (03.12.2026): 5 % ab 5 Karten, 10 % ab 10, 20 % ab 15.
+ * Berechnung macht das Plugin rookie-mengenrabatt, die Stufen kommen von hier. */
+define( 'RK_MENGENRABATT_AN', true );
+add_filter( 'rk_mr_tiers', function () { return array( 15 => 20, 10 => 10, 5 => 5 ); } );
+
+/* Mengenrabatt Fortschritt im Warenkorb */
 add_filter( 'render_block', function ( $content, $block ) {
 	if ( ! defined( 'RK_MENGENRABATT_AN' ) ) {
 		return $content;
@@ -694,10 +700,10 @@ add_filter( 'render_block', function ( $content, $block ) {
 	$bar = rk_ebay_css() . '<div class="rk-cb" id="rk-cb" data-n="' . $n . '"><div class="rk-cb__t" id="rk-cb-t"></div>'
 		. '<div class="rk-cb__bar"><div class="rk-cb__fill" id="rk-cb-f"></div>'
 		. '<i class="rk-cb__tick" style="left:33.33%"></i><i class="rk-cb__tick" style="left:66.66%"></i><i class="rk-cb__tick" style="left:calc(100% - 2px)"></i></div>'
-		. '<div class="rk-cb__lab"><span style="left:0">1</span><span style="left:33.33%">10 Karten: 10 %</span><span style="left:66.66%">20 Karten: 20 %</span><span style="left:100%;transform:translateX(-100%)">30 Karten: 25 %</span></div></div>'
-		. '<script>(function(){var T=[[10,10],[20,20],[30,25]];function render(n){var t=document.getElementById("rk-cb-t"),f=document.getElementById("rk-cb-f");if(!t)return;var nx=null,cur=0;for(var i=0;i<T.length;i++){if(n>=T[i][0])cur=T[i][1];else if(!nx)nx=T[i];}'
+		. '<div class="rk-cb__lab"><span style="left:0">1</span><span style="left:33.33%">5 Karten: 5 %</span><span style="left:66.66%">10 Karten: 10 %</span><span style="left:100%;transform:translateX(-100%)">15 Karten: 20 %</span></div></div>'
+		. '<script>(function(){var T=[[5,5],[10,10],[15,20]];function render(n){var t=document.getElementById("rk-cb-t"),f=document.getElementById("rk-cb-f");if(!t)return;var nx=null,cur=0;for(var i=0;i<T.length;i++){if(n>=T[i][0])cur=T[i][1];else if(!nx)nx=T[i];}'
 		. 'if(!nx){t.innerHTML="<b>"+cur+" % Mengenrabatt aktiv.</b> Mehr geht nicht, danke fürs Wühlen."}else{var d=nx[0]-n;t.innerHTML=(cur?"<b>"+cur+" % Rabatt aktiv.</b> ":"")+"Noch <b>"+d+" "+(d===1?"Karte":"Karten")+"</b> bis <b>"+nx[1]+" % Rabatt</b>"}'
-		. 'f.style.width=Math.min(100,n/30*100)+"%"}'
+		. 'f.style.width=Math.min(100,n/15*100)+"%"}'
 		. 'var el=document.getElementById("rk-cb");render(parseInt(el.getAttribute("data-n"),10)||0);'
 		. 'function sub(){if(!window.wp||!wp.data||!wp.data.select("wc/store/cart")){return setTimeout(sub,500)}var last=-1;wp.data.subscribe(function(){try{var c=wp.data.select("wc/store/cart").getCartData();var q=0;(c.items||[]).forEach(function(i){q+=i.quantity});if(q!==last){last=q;render(q)}}catch(e){}})}sub();})();</script>';
 	return $bar . $content;
@@ -727,13 +733,13 @@ add_action( 'wp_footer', function () {
 <div id="rk-nd" role="status" aria-live="polite"><button type="button" aria-label="Schließen">×</button><span id="rk-nd-t"></span><div class="rk-nd__bar"><i id="rk-nd-f"></i></div><a href="<?php echo esc_url( $cart ); ?>">Zum Warenkorb</a></div>
 <script>
 (function(){
-var T=[[10,10],[20,20],[30,25]],el=document.getElementById('rk-nd'),tx=document.getElementById('rk-nd-t'),fl=document.getElementById('rk-nd-f'),last=-1,closed=-1,busy=false;
+var T=[[5,5],[10,10],[15,20]],el=document.getElementById('rk-nd'),tx=document.getElementById('rk-nd-t'),fl=document.getElementById('rk-nd-f'),last=-1,closed=-1,busy=false;
 function show(n){
  if(n<1){el.classList.remove('on');last=n;return}
  var nx=null,cur=0;for(var i=0;i<T.length;i++){if(n>=T[i][0])cur=T[i][1];else if(!nx)nx=T[i]}
  if(!nx){tx.innerHTML='<b>'+cur+' % Mengenrabatt</b> aktiv. Mehr geht nicht.'}
  else{var d=nx[0]-n;tx.innerHTML=(cur?'<b>'+cur+' %</b> aktiv. ':'')+'Noch <b>'+d+(d===1?' Karte':' Karten')+'</b> bis <b>'+nx[1]+' % Rabatt</b>'}
- fl.style.width=Math.min(100,n/30*100)+'%';
+ fl.style.width=Math.min(100,n/15*100)+'%';
  if(n!==last){closed=-1}
  last=n;
  if(closed!==n)el.classList.add('on');
