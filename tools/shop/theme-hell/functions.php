@@ -2432,15 +2432,15 @@ function rk_grail_banner() {
 	$link = add_query_arg( 'empfehlungen', '1', wc_get_page_permalink( 'shop' ) );
 	$css  = '<style>'
 	. '.rk-emp .rk-ng__grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px;padding-bottom:12px;scrollbar-width:thin}'
-	. '.rk-emp .rk-ng__item{flex:0 0 calc((100% - 64px) / 5);scroll-snap-align:start;min-width:0}'
-	. '@media(max-width:1150px){.rk-emp .rk-ng__item{flex-basis:calc((100% - 48px) / 4)}}'
-	. '@media(max-width:900px){.rk-emp .rk-ng__item{flex-basis:calc((100% - 32px) / 3)}}'
+	. '.rk-emp .rk-ng__item{flex:0 0 calc((100% - 80px) / 5.4);scroll-snap-align:start;min-width:0}'
+	. '@media(max-width:1150px){.rk-emp .rk-ng__item{flex-basis:calc((100% - 64px) / 4.4)}}'
+	. '@media(max-width:900px){.rk-emp .rk-ng__item{flex-basis:calc((100% - 48px) / 3.4)}}'
 	. '@media(max-width:640px){.rk-emp .rk-ng__grid{gap:10px}.rk-emp .rk-ng__item{flex-basis:44%}}'
 	. '</style>';
 	return $css . '<section class="rk-section rk-emp" aria-labelledby="rk-emp-h">'
 		. '<div class="rk-section__head"><div>'
 		. '<h2 class="rk-h2" id="rk-emp-h">Empfehlungen<span class="rk-red">.</span></h2>'
-		. '<p class="rk-section__lead">Stars, Legenden, Rookies und seltene Parallels über ' . RK_EMP_MIN . ' €. Jede Karte gibt es nur einmal.</p>'
+		. '<p class="rk-section__lead">Stars, Legenden, Rookies und seltene Parallels über ' . RK_EMP_MIN . '&nbsp;€. Jede Karte gibt es nur einmal.</p>'
 		. '</div><a class="rk-link-arrow" href="' . esc_url( $link ) . '">Alle ' . count( $products ) . ' ansehen <span aria-hidden="true">↗</span></a></div>'
 		. '<div class="rk-ng"><ul class="rk-ng__grid">' . $items . '</ul></div>'
 		. '</section>';
