@@ -2296,6 +2296,42 @@ add_action( 'woocommerce_single_product_summary', function () {
 }, 13 );
 
 
+/* Mengenrabatt Abschnitt auf der Startseite über den Empfehlungen (03.12.2026). */
+function rk_mr_promo() {
+	if ( ! defined( 'RK_MENGENRABATT_AN' ) ) {
+		return '';
+	}
+	$tiers = function_exists( 'rk_mr_tiers' ) ? rk_mr_tiers() : array( 15 => 20, 10 => 10, 5 => 5 );
+	ksort( $tiers );
+	$cells = '';
+	foreach ( $tiers as $min => $pct ) {
+		$cells .= '<div class="rk-mrp__t"><b>' . (int) $pct . '<i>%</i></b><span>ab ' . (int) $min . ' Karten</span></div>';
+	}
+	$shop = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'shop' ) : home_url( '/' );
+	$css  = '<style>'
+	. '.rk-mrp{max-width:var(--wp--style--global--content-size,1180px);margin:40px auto 0!important;padding:0 var(--wp--style--root--padding-right,20px);box-sizing:content-box}'
+	. '.rk-mrp__in{display:grid;grid-template-columns:1.1fr 2fr;align-items:center;gap:24px;padding:26px 30px;background:#0b0b0b;color:#fff;border:1px solid rgba(255,255,255,.18);border-left:4px solid var(--rk-red,#ff3b30)}'
+	. '.rk-mrp__k{font-family:var(--rk-mono);font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--rk-red,#ff3b30);margin:0 0 6px}'
+	. '.rk-mrp__h{font-family:var(--rk-display)!important;font-weight:800;text-transform:uppercase;font-size:clamp(28px,3.4vw,44px)!important;line-height:.95!important;margin:0 0 8px!important;color:#fff!important}'
+	. '.rk-mrp__p{margin:0;font-size:15px;opacity:.8}'
+	. '.rk-mrp__p a{color:#fff!important;text-decoration:underline}'
+	. '.rk-mrp__g{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}'
+	. '.rk-mrp__t{background:#151515;border:1px solid rgba(255,255,255,.14);padding:16px 12px;text-align:center}'
+	. '.rk-mrp__t:last-child{background:var(--rk-red,#ff3b30);border-color:var(--rk-red,#ff3b30)}'
+	. '.rk-mrp__t b{display:block;font-family:var(--rk-display);font-weight:800;font-size:clamp(40px,4.6vw,60px);line-height:1}'
+	. '.rk-mrp__t b i{font-style:normal;font-size:.5em;margin-left:2px}'
+	. '.rk-mrp__t span{display:block;margin-top:6px;font-family:var(--rk-mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase}'
+	. '@media(max-width:820px){.rk-mrp__in{grid-template-columns:1fr;padding:22px 18px}}'
+	. '@media(max-width:480px){.rk-mrp{padding:0 16px}.rk-mrp__t{padding:12px 6px}.rk-mrp__t span{font-size:10px;letter-spacing:.04em}}'
+	. '.rk-mrp + .rk-emp{padding-top:40px!important}'
+	. '</style>';
+	return $css . '<section class="rk-mrp" aria-label="Mengenrabatt"><div class="rk-mrp__in"><div>'
+		. '<p class="rk-mrp__k">Mengenrabatt</p>'
+		. '<h2 class="rk-mrp__h">Mehr Karten,<br>weniger zahlen</h2>'
+		. '<p class="rk-mrp__p">Wird im Warenkorb automatisch abgezogen, ohne Code. <a href="' . esc_url( $shop ) . '">Jetzt Karten sammeln</a></p>'
+		. '</div><div class="rk-mrp__g">' . $cells . '</div></div></section>';
+}
+
 // Pokémon Mega Sale Banner auf der Startseite zwischen "Such dir deine Liga aus" und "Frisch gezogen" (27.11.2026).
 function rk_mega_sale_banner() {
 	$term = get_term_by( 'slug', 'pokemon-mega-sale', 'product_cat' );
@@ -2359,9 +2395,9 @@ function rk_mega_sale_banner() {
 		. '<div class="rk-mega__txt">'
 		. '<span class="rk-mega__kicker">Nur für kurze Zeit</span>'
 		. '<h2 class="rk-mega__h">Pokémon<br>Mega Sale</h2>'
-		. '<p class="rk-mega__sub">Alle Pokémon Karten nur 0,50 € pro Stück</p>'
+		. '<p class="rk-mega__sub">Alle Pokémon Karten nur 0,80 € pro Stück</p>'
 		. '<div class="rk-mega__row">'
-		. '<span class="rk-mega__price"><del>2,00 €</del><b>0,50 €</b><small>pro Karte</small></span>'
+		. '<span class="rk-mega__price"><b>0,80 €</b><small>pro Karte</small></span>'
 		. '<span class="rk-mega__btn">Zum Mega Sale <span aria-hidden="true">→</span></span>'
 		. '<span class="rk-mega__count">' . (int) $term->count . ' japanische Karten · Holos, Reverse Holos und Rares · echte Scans</span>'
 		. '</div></div>'
@@ -2376,7 +2412,7 @@ add_filter( 'render_block_core/html', function ( $content ) {
 		if ( false === $at ) {
 			$at = 0;
 		}
-		$content = substr( $content, 0, $at ) . rk_grail_banner() . substr( $content, $at ) . rk_mega_sale_banner();
+		$content = substr( $content, 0, $at ) . rk_mr_promo() . rk_grail_banner() . substr( $content, $at ) . rk_mega_sale_banner();
 	}
 	return $content;
 }, 20 );
