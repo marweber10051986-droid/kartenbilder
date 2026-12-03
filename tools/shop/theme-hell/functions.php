@@ -2557,3 +2557,167 @@ add_action( 'woocommerce_archive_description', function () {
 	if ( empty( $_GET['grails'] ) ) return;
 	echo '<p class="rk-grail-intro" style="max-width:640px;margin:6px 0 18px;font-size:16px;opacity:.85">Die großen Namen im Shop: alle Karten ab ' . RK_GRAIL_MIN . ' €, die teuersten zuerst. Stars, Legenden, Rookies, Parallels und nummerierte Karten, jede ein Einzelstück mit echten Scans.</p>';
 }, 5 );
+
+/* ------------------------------------------------------------------
+ * CardSight AI (03.12.2026): US Marktpreise als Vergleich.
+ * Der API Key liegt nur hier im Shop (Option rk_cardsight_key, nicht autoload).
+ * Marcel trägt ihn selbst ein: WooCommerce > CardSight.
+ * Abfragestelle für Kartenbestand und Skill: POST /wp-json/rookie/v1/cs
+ *   { "path": "/v1/catalog/search", "query": {...}, "body": {...}, "method": "GET|POST" }
+ * Nur lesende Pfade sind erlaubt. Antworten werden höchstens 30 Minuten
+ * zwischengespeichert (CardSight erlaubt nur kurzes Caching, Preise werden
+ * nicht dauerhaft gespeichert). Gespeichert wird pro Produkt nur die
+ * CardSight Karten ID (_rk_cs_id) und ggf. die Parallel ID (_rk_cs_par).
+ * ------------------------------------------------------------------ */
+define( 'RK_CS_BASE', 'https://api.cardsight.ai' );
+
+function rk_cs_key() {
+	return trim( (string) get_option( 'rk_cardsight_key', '' ) );
+}
+
+function rk_cs_request( $method, $path, $query = array(), $body = null ) {
+	$key = rk_cs_key();
+	if ( '' === $key ) {
+		return new WP_Error( 'rk_cs_nokey', 'Kein CardSight API Key hinterlegt (WooCommerce > CardSight).', array( 'status' => 400 ) );
+	}
+	$ok = preg_match( '#^/(health/auth|v1/(catalog|autocomplete|pricing|marketplace|subscription|grades|population)(/[A-Za-z0-9_\-/]*)?)$#', $path );
+	$is_bulk = ( 'POST' === $method && '/v1/pricing/' === $path );
+	if ( ! $ok || ( 'GET' !== $method && ! $is_bulk ) ) {
+		return new WP_Error( 'rk_cs_path', 'Pfad nicht erlaubt.', array( 'status' => 400 ) );
+	}
+	$url = RK_CS_BASE . $path;
+	if ( $query ) {
+		$url = add_query_arg( array_map( 'rawurlencode', array_map( 'strval', (array) $query ) ), $url );
+	}
+	$ck = 'rk_cs_' . md5( $method . $url . wp_json_encode( $body ) );
+	if ( 'subscription' !== substr( $path, 4, 12 ) ) {
+		$hit = get_transient( $ck );
+		if ( false !== $hit ) {
+			$hit['cache'] = true;
+			return $hit;
+		}
+	}
+	$args = array(
+		'method'  => $method,
+		'timeout' => 25,
+		'headers' => array( 'X-API-Key' => $key, 'Accept' => 'application/json' ),
+	);
+	if ( null !== $body ) {
+		$args['headers']['Content-Type'] = 'application/json';
+		$args['body'] = wp_json_encode( $body );
+	}
+	$res = wp_remote_request( $url, $args );
+	if ( is_wp_error( $res ) ) {
+		return $res;
+	}
+	$code = (int) wp_remote_retrieve_response_code( $res );
+	$out  = array(
+		'status' => $code,
+		'data'   => json_decode( wp_remote_retrieve_body( $res ), true ),
+		'rl'     => array(
+			'limit'     => wp_remote_retrieve_header( $res, 'x-ratelimit-limit' ),
+			'remaining' => wp_remote_retrieve_header( $res, 'x-ratelimit-remaining' ),
+			'retry'     => wp_remote_retrieve_header( $res, 'retry-after' ),
+		),
+	);
+	if ( 200 === $code ) {
+		set_transient( $ck, $out, 30 * MINUTE_IN_SECONDS );
+	}
+	return $out;
+}
+
+add_action( 'rest_api_init', function () {
+	register_rest_route( 'rookie/v1', '/cs', array(
+		'methods'             => 'POST',
+		'permission_callback' => function () {
+			return current_user_can( 'manage_woocommerce' );
+		},
+		'callback'            => function ( WP_REST_Request $r ) {
+			$method = strtoupper( (string) ( $r->get_param( 'method' ) ?: 'GET' ) );
+			return rk_cs_request( $method, (string) $r->get_param( 'path' ), (array) $r->get_param( 'query' ), $r->get_param( 'body' ) );
+		},
+	) );
+	/* CardSight IDs an Produkten setzen: { "items": [ { "id": 123, "cs": "uuid", "par": "uuid|''" } ] } */
+	register_rest_route( 'rookie/v1', '/cs-link', array(
+		'methods'             => 'POST',
+		'permission_callback' => function () {
+			return current_user_can( 'manage_woocommerce' );
+		},
+		'callback'            => function ( WP_REST_Request $r ) {
+			$done = array();
+			foreach ( (array) $r->get_param( 'items' ) as $it ) {
+				$pid = (int) ( $it['id'] ?? 0 );
+				$cs  = preg_replace( '/[^a-f0-9\-]/i', '', (string) ( $it['cs'] ?? '' ) );
+				$par = preg_replace( '/[^a-f0-9\-]/i', '', (string) ( $it['par'] ?? '' ) );
+				if ( ! $pid || 'product' !== get_post_type( $pid ) ) {
+					continue;
+				}
+				if ( '' === $cs ) {
+					delete_post_meta( $pid, '_rk_cs_id' );
+					delete_post_meta( $pid, '_rk_cs_par' );
+				} else {
+					update_post_meta( $pid, '_rk_cs_id', $cs );
+					'' === $par ? delete_post_meta( $pid, '_rk_cs_par' ) : update_post_meta( $pid, '_rk_cs_par', $par );
+				}
+				$done[] = $pid;
+			}
+			return array( 'ok' => count( $done ), 'ids' => $done );
+		},
+	) );
+} );
+
+/* Einstellungsseite: WooCommerce > CardSight */
+add_action( 'admin_menu', function () {
+	add_submenu_page( 'woocommerce', 'CardSight', 'CardSight', 'manage_woocommerce', 'rk-cardsight', 'rk_cs_admin_page' );
+}, 60 );
+
+function rk_cs_admin_page() {
+	if ( ! current_user_can( 'manage_woocommerce' ) ) {
+		return;
+	}
+	$msg = '';
+	if ( isset( $_POST['rk_cs_save'] ) && check_admin_referer( 'rk_cs_save' ) ) {
+		if ( ! empty( $_POST['rk_cs_delete'] ) ) {
+			delete_option( 'rk_cardsight_key' );
+			$msg = 'Key gelöscht.';
+		} else {
+			$k = trim( sanitize_text_field( wp_unslash( $_POST['rk_cs_key'] ?? '' ) ) );
+			if ( '' !== $k ) {
+				update_option( 'rk_cardsight_key', $k, false );
+				$msg = 'Key gespeichert.';
+			}
+		}
+	}
+	$key  = rk_cs_key();
+	$test = null;
+	if ( '' !== $key ) {
+		$test = rk_cs_request( 'GET', '/v1/subscription/' );
+	}
+	echo '<div class="wrap"><h1>CardSight AI</h1>';
+	echo '<p>US Marktpreise (eBay Verkäufe in USD) als Vergleich für Kartenbestand und Preisvorschläge. Der Key bleibt hier im Shop und wird nirgends angezeigt.</p>';
+	if ( $msg ) {
+		echo '<div class="notice notice-success"><p>' . esc_html( $msg ) . '</p></div>';
+	}
+	echo '<form method="post">';
+	wp_nonce_field( 'rk_cs_save' );
+	echo '<table class="form-table"><tr><th scope="row"><label for="rk_cs_key">API Key</label></th><td>';
+	echo '<input type="password" id="rk_cs_key" name="rk_cs_key" class="regular-text" autocomplete="off" placeholder="' . ( $key ? 'gespeichert, endet auf ' . esc_attr( substr( $key, -4 ) ) : 'Key von cardsight.ai einfügen' ) . '">';
+	echo '<p class="description">Leer lassen, um den gespeicherten Key zu behalten.</p></td></tr>';
+	if ( $key ) {
+		echo '<tr><th scope="row">Key löschen</th><td><label><input type="checkbox" name="rk_cs_delete" value="1"> gespeicherten Key entfernen</label></td></tr>';
+	}
+	echo '</table>';
+	submit_button( 'Speichern', 'primary', 'rk_cs_save' );
+	echo '</form>';
+	if ( $key ) {
+		echo '<h2>Verbindung</h2>';
+		if ( is_wp_error( $test ) ) {
+			echo '<p style="color:#b32d2e">Fehler: ' . esc_html( $test->get_error_message() ) . '</p>';
+		} elseif ( 200 === (int) $test['status'] ) {
+			echo '<p style="color:#008a20">Verbindung steht.</p><pre style="background:#fff;padding:12px;max-width:760px;overflow:auto">' . esc_html( wp_json_encode( $test['data'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE ) ) . '</pre>';
+		} else {
+			echo '<p style="color:#b32d2e">CardSight antwortet mit Status ' . (int) $test['status'] . '. Key prüfen.</p>';
+		}
+	}
+	echo '</div>';
+}
