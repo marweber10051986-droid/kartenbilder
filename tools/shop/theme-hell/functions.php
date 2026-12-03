@@ -2378,7 +2378,7 @@ add_filter( 'render_block_core/html', function ( $content ) {
 /* ------------------------------------------------------------------
  * Empfehlungen (03.12.2026, ersetzt Holy Grails): schlichter Abschnitt
  * vor "Such dir deine Liga aus". Alle Karten über 7 € (ohne Mega Sale),
- * teuerste zuerst, als scrollbare Reihe im Stil von "Frisch gezogen".
+ * teuerste zuerst, als langsam laufendes Karussell (Kacheln wie "Frisch gezogen").
  * Alle ansehen: /shop/?empfehlungen=1 (alter Link ?grails=1 geht weiter).
  * ------------------------------------------------------------------ */
 define( 'RK_EMP_MIN', 7 );
@@ -2427,22 +2427,32 @@ function rk_grail_banner() {
 	}
 	$items = '';
 	foreach ( $products as $i => $p ) {
-		$items .= rk_ng_item( $p, $i + 1, 5 );
+		$items .= rk_ng_item( $p, $i + 1, 6 );
 	}
+	// Laufband: Satz so oft wiederholen, dass er breiter als der Bildschirm ist, dann einmal verdoppeln (nahtlose Schleife bei -50 %).
+	$reps = max( 1, (int) ceil( 12 / count( $products ) ) );
+	$half = str_repeat( $items, $reps );
+	$copy = str_replace( '<li class="rk-ng__item">', '<li class="rk-ng__item" aria-hidden="true">', $half );
+	$copy = str_replace( '<a href=', '<a tabindex="-1" href=', $copy );
+	$secs = count( $products ) * $reps * 5;
 	$link = add_query_arg( 'empfehlungen', '1', wc_get_page_permalink( 'shop' ) );
 	$css  = '<style>'
-	. '.rk-emp .rk-ng__grid{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:16px;padding-bottom:12px;scrollbar-width:thin}'
-	. '.rk-emp .rk-ng__item{flex:0 0 calc((100% - 80px) / 5.4);scroll-snap-align:start;min-width:0}'
-	. '@media(max-width:1150px){.rk-emp .rk-ng__item{flex-basis:calc((100% - 64px) / 4.4)}}'
-	. '@media(max-width:900px){.rk-emp .rk-ng__item{flex-basis:calc((100% - 48px) / 3.4)}}'
-	. '@media(max-width:640px){.rk-emp .rk-ng__grid{gap:10px}.rk-emp .rk-ng__item{flex-basis:44%}}'
+	. '.rk-emp{padding-bottom:0!important}'
+	. '.rk-emp + .rk-lg{padding-top:44px!important}'
+	. '.rk-emp__car{position:relative;overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent);mask-image:linear-gradient(90deg,transparent,#000 4%,#000 96%,transparent)}'
+	. '.rk-emp__track{list-style:none;margin:0;padding:4px 0 8px;display:flex;gap:16px;width:max-content;animation:rkEmpRun var(--rk-emp-dur,120s) linear infinite}'
+	. '.rk-emp__car:hover .rk-emp__track,.rk-emp__car:focus-within .rk-emp__track{animation-play-state:paused}'
+	. '.rk-emp .rk-ng__item{flex:0 0 220px;min-width:0}'
+	. '@keyframes rkEmpRun{from{transform:translateX(0)}to{transform:translateX(calc(-50% - 8px))}}'
+	. '@media(max-width:640px){.rk-emp__track{gap:10px}.rk-emp .rk-ng__item{flex-basis:160px}.rk-emp + .rk-lg{padding-top:36px!important}@keyframes rkEmpRun{from{transform:translateX(0)}to{transform:translateX(calc(-50% - 5px))}}}'
+	. '@media(prefers-reduced-motion:reduce){.rk-emp__track{animation:none}.rk-emp__car{overflow-x:auto}.rk-emp__track li[aria-hidden]{display:none}}'
 	. '</style>';
 	return $css . '<section class="rk-section rk-emp" aria-labelledby="rk-emp-h">'
 		. '<div class="rk-section__head"><div>'
 		. '<h2 class="rk-h2" id="rk-emp-h">Empfehlungen<span class="rk-red">.</span></h2>'
 		. '<p class="rk-section__lead">Stars, Legenden, Rookies und seltene Parallels über ' . RK_EMP_MIN . '&nbsp;€. Jede Karte gibt es nur einmal.</p>'
 		. '</div><a class="rk-link-arrow" href="' . esc_url( $link ) . '">Alle ' . count( $products ) . ' ansehen <span aria-hidden="true">↗</span></a></div>'
-		. '<div class="rk-ng"><ul class="rk-ng__grid">' . $items . '</ul></div>'
+		. '<div class="rk-ng rk-emp__car" style="--rk-emp-dur:' . (int) $secs . 's"><ul class="rk-emp__track">' . $half . $copy . '</ul></div>'
 		. '</section>';
 }
 add_action( 'woocommerce_update_product', function () { delete_transient( 'rk_emp_ids' ); } );
