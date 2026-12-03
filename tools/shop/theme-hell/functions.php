@@ -2731,3 +2731,126 @@ function rk_cs_admin_page() {
 	}
 	echo '</div>';
 }
+
+/* US Preisübersicht (03.12.2026): WooCommerce > US Preise.
+ * Zeigt für alle Produkte mit CardSight ID den US Marktwert live (nichts wird gespeichert).
+ * Bulk Abfrage: 100 Karten pro CardSight Abruf. Karten ohne Treffer lassen sich einzeln
+ * per Titelsuche nachschlagen (1 Abruf pro Karte). */
+function rk_cs_usd_eur() {
+	$r = get_transient( 'rk_usd_eur' );
+	if ( false === $r ) {
+		$r   = 0;
+		$res = wp_remote_get( 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml', array( 'timeout' => 10 ) );
+		if ( ! is_wp_error( $res ) && preg_match( "/currency='USD' rate='([0-9.]+)'/", wp_remote_retrieve_body( $res ), $m ) ) {
+			$r = 1 / (float) $m[1];
+		}
+		set_transient( 'rk_usd_eur', $r, $r ? 12 * HOUR_IN_SECONDS : HOUR_IN_SECONDS );
+	}
+	return (float) $r;
+}
+
+add_action( 'admin_menu', function () {
+	add_submenu_page( 'woocommerce', 'US Preise', 'US Preise', 'manage_woocommerce', 'rk-us-preise', 'rk_cs_prices_page' );
+}, 61 );
+
+function rk_cs_prices_page() {
+	if ( ! current_user_can( 'manage_woocommerce' ) ) {
+		return;
+	}
+	$q   = new WP_Query( array(
+		'post_type'      => 'product',
+		'post_status'    => array( 'publish', 'draft', 'private' ),
+		'posts_per_page' => 1000,
+		'fields'         => 'ids',
+		'meta_key'       => '_rk_cs_id',
+		'meta_compare'   => 'EXISTS',
+		'no_found_rows'  => true,
+	) );
+	$rows = array();
+	foreach ( $q->posts as $id ) {
+		$p = wc_get_product( $id );
+		if ( ! $p ) {
+			continue;
+		}
+		$rows[] = array(
+			'id'    => $id,
+			'cs'    => get_post_meta( $id, '_rk_cs_id', true ),
+			'n'     => $p->get_name(),
+			'sku'   => $p->get_sku(),
+			'pr'    => (float) $p->get_price(),
+			'st'    => (int) $p->get_stock_quantity(),
+			'pub'   => 'publish' === $p->get_status(),
+			'link'  => get_edit_post_link( $id, 'raw' ),
+		);
+	}
+	usort( $rows, function ( $a, $b ) { return $b['pr'] <=> $a['pr']; } );
+	$total = (int) ( new WP_Query( array( 'post_type' => 'product', 'post_status' => 'publish', 'posts_per_page' => 1, 'fields' => 'ids' ) ) )->found_posts;
+	$fx    = rk_cs_usd_eur();
+	?>
+	<div class="wrap"><h1>US Preise (CardSight)</h1>
+	<p>US Marktwerte aus eBay Daten (CardSight, USD), live geladen und nicht gespeichert. <b>Achtung:</b> Sofortkauf Einträge sind Angebotspreise und nicht unbedingt Verkäufe, Auktionen sind echte Verkäufe. Vergleichswert, nicht der deutsche Markt.</p>
+	<p><?php echo count( $rows ); ?> von <?php echo $total; ?> Produkten haben eine CardSight ID. Kurs: <?php echo $fx ? '1 $ = ' . number_format( $fx, 4, ',', '.' ) . ' € (EZB)' : 'nicht verfügbar'; ?>.</p>
+	<p><button class="button button-primary" id="rkcs-load">Preise laden (<?php echo (int) ceil( max( 1, count( $rows ) ) / 100 ); ?> Abrufe)</button>
+	<label style="margin-left:12px">Zeitraum <select id="rkcs-period"><option value="3m">3 Monate</option><option value="1y">1 Jahr</option><option value="all">alles</option></select></label>
+	<label style="margin-left:12px"><input type="checkbox" id="rkcs-onlylow"> nur wo mein Preis unter US Median liegt</label>
+	<span id="rkcs-status" style="margin-left:12px"></span></p>
+	<table class="widefat striped" id="rkcs-t"><thead><tr><th>Karte</th><th>SKU</th><th>Bestand</th><th>Shop</th><th>US Median</th><th>≈ €</th><th>Spanne $</th><th>Daten</th><th>Basis</th><th></th></tr></thead><tbody>
+	<?php foreach ( $rows as $r ) : ?>
+		<tr data-cs="<?php echo esc_attr( $r['cs'] ); ?>" data-n="<?php echo esc_attr( $r['n'] ); ?>" data-pr="<?php echo esc_attr( $r['pr'] ); ?>">
+			<td><a href="<?php echo esc_url( $r['link'] ); ?>"><?php echo esc_html( $r['n'] ); ?></a><?php echo $r['pub'] ? '' : ' <em>(nicht online)</em>'; ?></td>
+			<td><?php echo esc_html( $r['sku'] ); ?></td><td><?php echo (int) $r['st']; ?></td>
+			<td><?php echo esc_html( number_format( $r['pr'], 2, ',', '.' ) ); ?> €</td>
+			<td class="m">…</td><td class="e"></td><td class="s"></td><td class="c"></td><td class="b"></td><td class="x"></td>
+		</tr>
+	<?php endforeach; ?>
+	</tbody></table></div>
+	<script>
+	(function(){
+		const FX=<?php echo wp_json_encode( $fx ); ?>, NONCE=<?php echo wp_json_encode( wp_create_nonce( 'wp_rest' ) ); ?>, API=<?php echo wp_json_encode( rest_url( 'rookie/v1/cs' ) ); ?>;
+		const st=document.getElementById('rkcs-status');
+		const cs=(path,query,method,body)=>fetch(API,{method:'POST',headers:{'X-WP-Nonce':NONCE,'Content-Type':'application/json'},body:JSON.stringify({path,query,method,body})}).then(r=>r.json());
+		const med=a=>{const s=a.slice().sort((x,y)=>x-y),m=s.length>>1;return s.length%2?s[m]:(s[m-1]+s[m])/2;};
+		const eur=v=>FX?(v*FX).toFixed(2).replace('.',',')+' €':'';
+		function pick(recs,title){
+			const t=title.toLowerCase();
+			const names=[...new Set(recs.map(r=>r.parallel_name).filter(Boolean))].filter(n=>t.includes(n.toLowerCase())).sort((a,b)=>b.length-a.length);
+			if(names.length) return {basis:names[0],recs:recs.filter(r=>r.parallel_name===names[0])};
+			return {basis:'Base',recs:recs.filter(r=>!r.parallel_name)};
+		}
+		function fill(tr,recs,label){
+			const p=pick(recs,tr.dataset.n), v=p.recs.map(r=>+r.price).filter(x=>x>0);
+			const auc=p.recs.filter(r=>r.listing_type==='auction').length;
+			if(!v.length){tr.querySelector('.m').textContent='keine Daten';tr.querySelector('.x').innerHTML='<button class="button button-small">per Titel suchen</button>';tr.querySelector('.x button').onclick=()=>bytitle(tr);return;}
+			const m=med(v);tr.dataset.m=m;
+			tr.querySelector('.m').textContent='$'+m.toFixed(2);
+			tr.querySelector('.e').textContent=eur(m);
+			tr.querySelector('.s').textContent='$'+Math.min(...v).toFixed(2)+' bis $'+Math.max(...v).toFixed(2);
+			tr.querySelector('.c').textContent=v.length+' ('+auc+' Auktion)'+(label?' '+label:'');
+			tr.querySelector('.b').textContent=p.basis;
+			const shop=+tr.dataset.pr; tr.style.background=(FX&&shop<m*FX*0.7)?'#fff4e5':'';
+		}
+		async function bytitle(tr){
+			tr.querySelector('.x').textContent='lädt…';
+			const q=tr.dataset.n.replace(/\s+(NFL|NBA|MLB)$/,'').slice(0,120);
+			const r=await cs('/v1/pricing/search',{q,period:document.getElementById('rkcs-period').value,limit:'50'});
+			tr.querySelector('.x').textContent='';
+			const recs=((r.data&&r.data.results)||[]).map(x=>Object.assign({},x,{parallel_name:null}));
+			fill(tr,recs,'Titelsuche');
+		}
+		document.getElementById('rkcs-load').onclick=async()=>{
+			const trs=[...document.querySelectorAll('#rkcs-t tbody tr')], period=document.getElementById('rkcs-period').value;
+			for(let i=0;i<trs.length;i+=100){
+				const part=trs.slice(i,i+100); st.textContent='lade '+(i+part.length)+' von '+trs.length+'…';
+				const r=await cs('/v1/pricing/',{},'POST',{card_ids:[...new Set(part.map(t=>t.dataset.cs))],period,listing_type:'both',limit:50});
+				if(r.status!==200){st.textContent='Fehler '+(r.status||r.code||'');return;}
+				const map={};((r.data&&r.data.results)||[]).forEach(x=>{if(x.success&&x.data)map[x.card_id]=(x.data.raw&&x.data.raw.records)||[];});
+				part.forEach(tr=>fill(tr,map[tr.dataset.cs]||[]));
+				await new Promise(z=>setTimeout(z,400));
+			}
+			st.textContent='fertig';
+		};
+		document.getElementById('rkcs-onlylow').onchange=e=>{document.querySelectorAll('#rkcs-t tbody tr').forEach(tr=>{tr.style.display=(e.target.checked&&!(tr.dataset.m&&FX&&+tr.dataset.pr<+tr.dataset.m*FX))?'none':'';});};
+	})();
+	</script>
+	<?php
+}
