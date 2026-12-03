@@ -2784,11 +2784,16 @@ function rk_cs_prices_page() {
 		);
 	}
 	usort( $rows, function ( $a, $b ) { return $b['pr'] <=> $a['pr']; } );
+	$only = isset( $_GET['cs'] ) ? preg_replace( '/[^a-f0-9\-]/i', '', (string) wp_unslash( $_GET['cs'] ) ) : '';
+	if ( '' !== $only ) {
+		$rows = array_values( array_filter( $rows, function ( $r ) use ( $only ) { return $r['cs'] === $only; } ) );
+	}
 	$total = (int) ( new WP_Query( array( 'post_type' => 'product', 'post_status' => 'publish', 'posts_per_page' => 1, 'fields' => 'ids' ) ) )->found_posts;
 	$fx    = rk_cs_usd_eur();
 	?>
 	<div class="wrap"><h1>US Preise (CardSight)</h1>
 	<p>US Marktwerte aus eBay Daten (CardSight, USD), live geladen und nicht gespeichert. <b>Achtung:</b> Sofortkauf Einträge sind Angebotspreise und nicht unbedingt Verkäufe, Auktionen sind echte Verkäufe. Vergleichswert, nicht der deutsche Markt.</p>
+	<?php if ( '' !== $only ) : ?><p><a href="<?php echo esc_url( admin_url( 'admin.php?page=rk-us-preise' ) ); ?>">← alle Karten</a></p><?php endif; ?>
 	<p><?php echo count( $rows ); ?> von <?php echo $total; ?> Produkten haben eine CardSight ID. Kurs: <?php echo $fx ? '1 $ = ' . number_format( $fx, 4, ',', '.' ) . ' € (EZB)' : 'nicht verfügbar'; ?>.</p>
 	<p><button class="button button-primary" id="rkcs-load">Preise laden (<?php echo (int) ceil( max( 1, count( $rows ) ) / 100 ); ?> Abrufe)</button>
 	<label style="margin-left:12px">Zeitraum <select id="rkcs-period"><option value="3m">3 Monate</option><option value="1y">1 Jahr</option><option value="all">alles</option></select></label>
@@ -2849,6 +2854,7 @@ function rk_cs_prices_page() {
 			}
 			st.textContent='fertig';
 		};
+		if(<?php echo wp_json_encode( '' !== $only ); ?>) document.getElementById('rkcs-load').click();
 		document.getElementById('rkcs-onlylow').onchange=e=>{document.querySelectorAll('#rkcs-t tbody tr').forEach(tr=>{tr.style.display=(e.target.checked&&!(tr.dataset.m&&FX&&+tr.dataset.pr<+tr.dataset.m*FX))?'none':'';});};
 	})();
 	</script>
