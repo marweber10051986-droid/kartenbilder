@@ -2359,15 +2359,21 @@ function rk_mega_sale_banner() {
 }
 add_filter( 'render_block_core/html', function ( $content ) {
 	if ( is_front_page() && false !== strpos( $content, 'rk-section rk-lg' ) && false === strpos( $content, 'rk-mega' ) ) {
-		$content .= rk_mega_sale_banner() . rk_grail_banner();
+		// Holy Grails (03.12.2026) direkt vor "Such dir deine Liga aus", Mega Sale bleibt danach.
+		$at = strpos( $content, 'rk-section rk-lg' );
+		$at = strrpos( substr( $content, 0, $at ), '<section' );
+		if ( false === $at ) {
+			$at = 0;
+		}
+		$content = substr( $content, 0, $at ) . rk_grail_banner() . substr( $content, $at ) . rk_mega_sale_banner();
 	}
 	return $content;
 }, 20 );
 
 /* ------------------------------------------------------------------
- * Holy Grails (28.11.2026): unter dem Pokémon Banner, die großen Namen.
+ * Holy Grails (28.11.2026, neu gestaltet 03.12.): vor "Such dir deine Liga aus", die großen Namen.
  * Alle Karten ab 5 € (ohne Mega Sale), als "Slabs" mit Label.
- * Auswahl: täglich 6 zufällige aus den 30 teuersten, nach Preis sortiert.
+ * Auswahl: 7 zufällige aus den 30 teuersten (alle 12 h neu), nach Preis sortiert, die teuerste groß.
  * Alle ansehen: /shop/?grails=1
  * ------------------------------------------------------------------ */
 define( 'RK_GRAIL_MIN', 5 );
@@ -2414,10 +2420,10 @@ function rk_grail_banner() {
 			$ids[] = $id;
 		}
 	}
-	if ( count( $ids ) < 3 ) {
+	if ( count( $ids ) < 4 ) {
 		return '';
 	}
-	$ids = array_slice( $ids, 0, 6 );
+	$ids = array_slice( $ids, 0, 7 );
 	usort( $ids, function ( $a, $b ) {
 		return (float) get_post_meta( $b, '_price', true ) <=> (float) get_post_meta( $a, '_price', true );
 	} );
@@ -2447,57 +2453,80 @@ function rk_grail_banner() {
 		$num   = preg_match( '/#(\S+)/u', $title, $m ) ? '#' . $m[1] : '';
 		$rest  = preg_replace( '/^#\S+\s*/u', '', $rest );
 		$price = number_format( (float) $p->get_price(), 2, ',', '.' ) . ' €';
-		$img   = get_the_post_thumbnail_url( $id, 'medium' );
-		$slabs .= '<li class="rk-grail__it"><a class="rk-grail__slab" href="' . esc_url( get_permalink( $id ) ) . '">'
-			. '<span class="rk-grail__label"><span class="rk-grail__ln"><b>' . esc_html( $player ) . '</b><i>' . esc_html( $price ) . '</i></span>'
-			. '<span class="rk-grail__ls">' . esc_html( trim( $num . ' ' . wp_trim_words( $rest, 6, '…' ) ) ) . '</span></span>'
-			. '<span class="rk-grail__win"><img src="' . esc_url( $img ) . '" alt="' . esc_attr( $title ) . '" width="226" height="300" loading="' . ( $i < 3 ? 'eager' : 'lazy' ) . '" decoding="async"></span>'
+		$img   = get_the_post_thumbnail_url( $id, 0 === $i ? 'large' : 'medium' );
+		$slabs .= '<li class="rk-grail__it' . ( 0 === $i ? ' rk-grail__it--top' : '' ) . '"><a class="rk-grail__slab" href="' . esc_url( get_permalink( $id ) ) . '">'
+			. '<span class="rk-grail__label">'
+			. '<span class="rk-grail__no">Grail ' . sprintf( '%02d', $i + 1 ) . '</span>'
+			. '<b class="rk-grail__nm">' . esc_html( $player ) . '</b>'
+			. '<span class="rk-grail__ls">' . esc_html( trim( $num . ' ' . wp_trim_words( $rest, 6, '…' ) ) ) . '</span>'
+			. '<i class="rk-grail__pr">' . esc_html( $price ) . '</i>'
+			. '</span>'
+			. '<span class="rk-grail__win"><img src="' . esc_url( $img ) . '" alt="' . esc_attr( $title ) . '" width="226" height="300" loading="' . ( $i < 4 ? 'eager' : 'lazy' ) . '" decoding="async"></span>'
 			. '</a></li>';
 	}
-	$css = '<style>'
-	. '.rk-grail{max-width:var(--wp--style--global--content-size,1180px);margin:28px auto 0!important;padding:0 var(--wp--style--root--padding-right,20px);box-sizing:content-box}'
-	. '.rk-grail__box{position:relative;isolation:isolate;overflow:hidden;padding:44px 48px 40px;background:#0a0a0a;color:#fff;border:1px solid #2a2418;box-shadow:0 24px 60px -24px rgba(214,170,74,.35)}'
-	. '.rk-grail__box::before{content:"";position:absolute;inset:0;z-index:-2;background:radial-gradient(70% 90% at 12% 0%,rgba(214,170,74,.22),transparent 60%),radial-gradient(60% 80% at 100% 100%,rgba(200,16,46,.16),transparent 60%)}'
-	. '.rk-grail__box::after{content:"";position:absolute;inset:0;z-index:-1;opacity:.5;background:repeating-linear-gradient(90deg,rgba(255,255,255,.025) 0 1px,transparent 1px 64px)}'
-	. '.rk-grail__head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:18px 28px;margin-bottom:30px}'
-	. '.rk-grail__kick{display:inline-flex;align-items:center;gap:8px;font-family:var(--rk-mono);font-size:12px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;color:#d6aa4a;margin-bottom:12px}'
-	. '.rk-grail__kick::before{content:"";width:28px;height:1px;background:#d6aa4a}'
-	. '.rk-grail__h{font-family:var(--rk-display)!important;font-weight:800;text-transform:uppercase;font-size:clamp(44px,6.4vw,92px)!important;line-height:.86!important;letter-spacing:-.01em;margin:0!important;background:linear-gradient(100deg,#f7e3a8 0%,#d6aa4a 35%,#fff3cf 50%,#b8862b 70%,#f2d488 100%);background-size:220% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:rkGold 7s ease-in-out infinite}'
+	$gold = 'linear-gradient(100deg,#f7e3a8 0%,#d6aa4a 30%,#fff4d2 48%,#b8862b 68%,#f2d488 100%)';
+	$css  = '<style>'
+	. '.rk-grail{max-width:var(--wp--style--global--content-size,1180px);margin:34px auto 0!important;padding:0 var(--wp--style--root--padding-right,20px);box-sizing:content-box}'
+	. '.rk-grail__box{position:relative;isolation:isolate;overflow:hidden;padding:64px 56px 48px;background:#070707;color:#fff;border:1px solid transparent;background-image:linear-gradient(#070707,#070707),' . $gold . ';background-origin:border-box;background-clip:padding-box,border-box;box-shadow:0 30px 80px -30px rgba(214,170,74,.45)}'
+	. '.rk-grail__box::before{content:"";position:absolute;inset:0;z-index:-2;background:radial-gradient(55% 60% at 50% 0%,rgba(214,170,74,.24),transparent 70%),radial-gradient(40% 50% at 0% 100%,rgba(214,170,74,.10),transparent 70%),radial-gradient(40% 50% at 100% 100%,rgba(214,170,74,.10),transparent 70%)}'
+	. '.rk-grail__box::after{content:"";position:absolute;inset:12px;z-index:-1;border:1px solid rgba(214,170,74,.28);pointer-events:none}'
+	. '.rk-grail__cn{position:absolute;width:26px;height:26px;border-color:#d6aa4a;border-style:solid;border-width:0;z-index:0;pointer-events:none}'
+	. '.rk-grail__cn--tl{top:20px;left:20px;border-top-width:2px;border-left-width:2px}.rk-grail__cn--tr{top:20px;right:20px;border-top-width:2px;border-right-width:2px}'
+	. '.rk-grail__cn--bl{bottom:20px;left:20px;border-bottom-width:2px;border-left-width:2px}.rk-grail__cn--br{bottom:20px;right:20px;border-bottom-width:2px;border-right-width:2px}'
+	. '.rk-grail__head{text-align:center;max-width:720px;margin:0 auto 40px}'
+	. '.rk-grail__kick{display:inline-flex;align-items:center;gap:14px;font-family:var(--rk-mono);font-size:12px;font-weight:700;letter-spacing:.28em;text-transform:uppercase;color:#d6aa4a;margin-bottom:16px}'
+	. '.rk-grail__kick::before,.rk-grail__kick::after{content:"";width:46px;height:1px;background:linear-gradient(90deg,transparent,#d6aa4a)}'
+	. '.rk-grail__kick::after{transform:scaleX(-1)}'
+	. '.rk-grail__h{font-family:var(--rk-display)!important;font-weight:800;text-transform:uppercase;font-size:clamp(52px,8vw,118px)!important;line-height:.84!important;letter-spacing:.01em;margin:0!important;background:' . $gold . ';background-size:240% 100%;-webkit-background-clip:text;background-clip:text;color:transparent!important;animation:rkGold 8s ease-in-out infinite;filter:drop-shadow(0 6px 24px rgba(214,170,74,.25))}'
 	. '@keyframes rkGold{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}'
-	. '.rk-grail__sub{max-width:520px;margin:14px 0 0;font-size:16px;line-height:1.5;color:#cfcfcf}'
-	. '.rk-grail__cta{display:grid;gap:10px;justify-items:end;text-align:right}'
-	. '.rk-grail__n{font-family:var(--rk-mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#9a9a9a}'
-	. '.rk-grail__n b{display:block;font-family:var(--rk-display);font-size:44px;line-height:1;letter-spacing:0;color:#fff}'
-	. '.rk-grail__btn{display:inline-flex;align-items:center;gap:10px;background:#d6aa4a;color:#0a0a0a!important;font-family:var(--rk-mono);font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;padding:15px 22px;text-decoration:none!important;border:2px solid #d6aa4a;transition:background .2s,color .2s}'
-	. '.rk-grail__btn:hover{background:transparent;color:#d6aa4a!important}'
-	. '.rk-grail__row{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:16px}'
+	. '.rk-grail__sub{margin:20px auto 0;font-family:Georgia,"Times New Roman",serif;font-style:italic;font-size:18px;line-height:1.5;color:#d9d2c0}'
+	. '.rk-grail__row{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1.35fr repeat(3,minmax(0,1fr));grid-template-rows:auto auto;gap:18px}'
 	. '.rk-grail__it{margin:0;min-width:0}'
-	. '.rk-grail__slab{display:flex;flex-direction:column;height:100%;padding:7px;border-radius:10px;background:linear-gradient(160deg,rgba(255,255,255,.22),rgba(255,255,255,.06) 40%,rgba(255,255,255,.14));box-shadow:inset 0 0 0 1px rgba(255,255,255,.28),0 14px 30px rgba(0,0,0,.55);text-decoration:none!important;color:inherit;transition:transform .3s ease,box-shadow .3s ease}'
-	. '.rk-grail__slab:hover{transform:translateY(-6px);box-shadow:inset 0 0 0 1px rgba(214,170,74,.8),0 22px 40px rgba(0,0,0,.6),0 0 0 1px rgba(214,170,74,.35)}'
-	. '.rk-grail__label{display:grid;grid-template-columns:minmax(0,1fr);min-width:0;gap:3px;background:#fbfaf6;color:#111;border-radius:5px 5px 2px 2px;padding:7px 8px 6px;border-bottom:3px solid #c8102e;min-height:84px;align-content:start}'
-	. '.rk-grail__ln{min-width:0;display:flex;flex-direction:column;align-items:flex-start;gap:3px}'
-	. '.rk-grail__ln b{flex:1 1 auto;font-family:var(--rk-display);font-weight:800;text-transform:uppercase;font-size:14px;line-height:1.05;letter-spacing:.01em;overflow:hidden;white-space:normal;max-width:100%;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-width:0}'
-	. '.rk-grail__ln i{flex:none;font-style:normal;font-family:var(--rk-display);font-weight:800;font-size:16px;line-height:1;color:#c8102e;white-space:nowrap}'
-	. '.rk-grail__ls{font-family:var(--rk-mono);font-size:10px;line-height:1.25;max-height:2.5em;color:#555;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}'
-	. '.rk-grail__win{position:relative;display:grid;place-items:center;margin-top:7px;padding:10px 8px;border-radius:3px 3px 6px 6px;background:#141414;aspect-ratio:3/4;overflow:hidden}'
-	. '.rk-grail__win img{width:auto!important;height:100%!important;max-width:100%!important;object-fit:contain;margin:0!important;aspect-ratio:226/300;display:block}'
-	. '.rk-grail__win::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(255,255,255,.18) 50%,transparent 65%);transform:translateX(-120%);transition:transform .7s ease}'
+	. '.rk-grail__it--top{grid-row:span 2}'
+	. '.rk-grail__slab{position:relative;box-sizing:border-box;display:flex;flex-direction:column;height:100%;padding:8px;border-radius:12px;background:linear-gradient(160deg,rgba(255,255,255,.20),rgba(255,255,255,.05) 40%,rgba(255,255,255,.12));box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 16px 34px rgba(0,0,0,.6);text-decoration:none!important;color:inherit;transition:transform .35s ease,box-shadow .35s ease}'
+	. '.rk-grail__slab:hover{transform:translateY(-6px);box-shadow:inset 0 0 0 1px rgba(214,170,74,.9),0 26px 46px rgba(0,0,0,.65),0 0 34px -6px rgba(214,170,74,.45)}'
+	. '.rk-grail__it--top .rk-grail__slab{background:linear-gradient(160deg,#f2d488,#8a6420 45%,#e9c66e 70%,#a87a2a);box-shadow:0 22px 50px rgba(0,0,0,.7),0 0 60px -14px rgba(214,170,74,.55)}'
+	. '.rk-grail__label{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"no pr" "nm nm" "ls ls";align-items:center;gap:4px 8px;min-width:0;background:linear-gradient(180deg,#151515,#0c0c0c);color:#f3e6c4;border-radius:6px 6px 2px 2px;padding:8px 10px 8px;border:1px solid rgba(214,170,74,.45);border-bottom:2px solid #d6aa4a;min-height:88px;align-content:start}'
+	. '.rk-grail__no{grid-area:no;font-family:var(--rk-mono);font-size:9px;font-weight:700;letter-spacing:.22em;text-transform:uppercase;color:#a8893f}'
+	. '.rk-grail__pr{grid-area:pr;font-style:normal;font-family:var(--rk-display);font-weight:800;font-size:15px;line-height:1;white-space:nowrap;background:' . $gold . ';-webkit-background-clip:text;background-clip:text;color:transparent}'
+	. '.rk-grail__nm{grid-area:nm;font-family:var(--rk-display);font-weight:800;text-transform:uppercase;font-size:14px;line-height:1.05;letter-spacing:.02em;color:#fff;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-width:0}'
+	. '.rk-grail__ls{grid-area:ls;font-family:var(--rk-mono);font-size:10px;line-height:1.25;max-height:2.5em;color:#9d9686;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}'
+	. '.rk-grail__it--top .rk-grail__label{min-height:0;padding:12px 14px}'
+	. '.rk-grail__it--top .rk-grail__nm{font-size:clamp(20px,2.1vw,28px)}.rk-grail__it--top .rk-grail__pr{font-size:clamp(20px,2vw,26px)}.rk-grail__it--top .rk-grail__no{font-size:11px;color:#d6aa4a}.rk-grail__it--top .rk-grail__ls{font-size:12px}'
+	. '.rk-grail__win{position:relative;flex:1 1 auto;display:grid;place-items:center;margin-top:8px;padding:10px 8px;border-radius:3px 3px 7px 7px;background:radial-gradient(80% 60% at 50% 40%,#1d1d1d,#0b0b0b);aspect-ratio:3/4;overflow:hidden}'
+	. '.rk-grail__it--top .rk-grail__win{aspect-ratio:auto;min-height:320px;padding:0}'
+	. '.rk-grail__it--top .rk-grail__win img{position:absolute;top:22px;bottom:22px;left:0;right:0;margin:auto!important;height:calc(100% - 44px)!important;max-width:calc(100% - 36px)!important}'
+	. '.rk-grail__win img{width:auto!important;height:100%!important;max-width:100%!important;max-height:100%!important;object-fit:contain;margin:0!important;aspect-ratio:226/300;display:block;filter:drop-shadow(0 8px 16px rgba(0,0,0,.6))}'
+	. '.rk-grail__win::after{content:"";position:absolute;inset:0;background:linear-gradient(115deg,transparent 35%,rgba(255,240,200,.22) 50%,transparent 65%);transform:translateX(-120%);transition:transform .8s ease}'
 	. '.rk-grail__slab:hover .rk-grail__win::after{transform:translateX(120%)}'
-	. '@media(max-width:1080px){.rk-grail__row{grid-template-columns:repeat(3,minmax(0,1fr))}}'
-	. '@media(max-width:700px){.rk-grail{padding:0 16px}.rk-grail__box{padding:30px 0 28px}.rk-grail__head{padding:0 20px;margin-bottom:22px}.rk-grail__cta{justify-items:start;text-align:left}.rk-grail__row{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding:4px 20px 10px;scrollbar-width:none}.rk-grail__row::-webkit-scrollbar{display:none}.rk-grail__it{flex:0 0 46%;scroll-snap-align:start}}'
-	. '.rk-grail + .rk-section{padding-top:56px!important}'
-	. '@media(prefers-reduced-motion:reduce){.rk-grail__h{animation:none}.rk-grail__slab,.rk-grail__win::after{transition:none}}'
+	. '.rk-grail__foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px 28px;margin-top:40px;padding-top:28px;border-top:1px solid rgba(214,170,74,.22)}'
+	. '.rk-grail__n{font-family:var(--rk-mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#a39b87}'
+	. '.rk-grail__n b{font-family:var(--rk-display);font-size:30px;letter-spacing:0;margin-right:8px;vertical-align:-4px;background:' . $gold . ';-webkit-background-clip:text;background-clip:text;color:transparent}'
+	. '.rk-grail__btn{display:inline-flex;align-items:center;gap:12px;background:' . $gold . ';background-size:200% 100%;color:#0a0a0a!important;font-family:var(--rk-mono);font-size:13px;font-weight:700;letter-spacing:.16em;text-transform:uppercase;padding:17px 28px;text-decoration:none!important;border:0;box-shadow:0 10px 30px -10px rgba(214,170,74,.7);transition:background-position .5s ease,transform .2s ease}'
+	. '.rk-grail__btn:hover{background-position:100% 0;transform:translateY(-2px)}'
+	. '.rk-grail__trust{width:100%;text-align:center;font-family:var(--rk-mono);font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:#7d7666}'
+	. '@media(max-width:1080px){.rk-grail__box{padding:56px 32px 40px}.rk-grail__row{grid-template-columns:1.3fr repeat(2,minmax(0,1fr))}.rk-grail__it:nth-child(n+6){display:none}}'
+	. '@media(max-width:700px){.rk-grail{padding:0 16px}.rk-grail__box{padding:44px 0 32px}.rk-grail__cn{width:18px;height:18px}.rk-grail__cn--tl,.rk-grail__cn--tr{top:14px}.rk-grail__cn--bl,.rk-grail__cn--br{bottom:14px}.rk-grail__cn--tl,.rk-grail__cn--bl{left:14px}.rk-grail__cn--tr,.rk-grail__cn--br{right:14px}.rk-grail__box::after{inset:8px}'
+	. '.rk-grail__head{padding:0 26px;margin-bottom:26px}.rk-grail__kick{letter-spacing:.2em;font-size:11px}.rk-grail__kick::before,.rk-grail__kick::after{width:24px}.rk-grail__sub{font-size:16px}'
+	. '.rk-grail__row{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:26px;gap:12px;padding:4px 26px 12px;scrollbar-width:none}.rk-grail__row::-webkit-scrollbar{display:none}'
+	. '.rk-grail__it,.rk-grail__it:nth-child(n+6){display:block;flex:0 0 46%;scroll-snap-align:start}.rk-grail__it--top{flex-basis:64%}.rk-grail__it--top .rk-grail__win{aspect-ratio:3/4;min-height:0;padding:14px}.rk-grail__it--top .rk-grail__win img{position:static;height:100%!important;max-width:100%!important}'
+	. '.rk-grail__foot{margin:24px 26px 0;padding-top:22px}.rk-grail__btn{width:100%;justify-content:center}}'
+	. '.rk-grail + .rk-section{padding-top:64px!important}'
+	. '@media(prefers-reduced-motion:reduce){.rk-grail__h{animation:none}.rk-grail__slab,.rk-grail__win::after,.rk-grail__btn{transition:none}}'
 	. '</style>';
 	return $css . '<section class="rk-grail" aria-labelledby="rk-grail-h"><div class="rk-grail__box">'
-		. '<div class="rk-grail__head"><div>'
-		. '<span class="rk-grail__kick">Die großen Namen · ab ' . RK_GRAIL_MIN . ' €</span>'
+		. '<span class="rk-grail__cn rk-grail__cn--tl" aria-hidden="true"></span><span class="rk-grail__cn rk-grail__cn--tr" aria-hidden="true"></span><span class="rk-grail__cn rk-grail__cn--bl" aria-hidden="true"></span><span class="rk-grail__cn rk-grail__cn--br" aria-hidden="true"></span>'
+		. '<div class="rk-grail__head">'
+		. '<span class="rk-grail__kick">Die großen Namen</span>'
 		. '<h2 class="rk-grail__h" id="rk-grail-h">Holy Grails</h2>'
-		. '<p class="rk-grail__sub">Stars, Legenden, Rookies, Parallels und nummerierte Karten. Jede gibt es nur einmal, echt gescannt und sicher im Toploader verschickt.</p>'
-		. '</div><div class="rk-grail__cta">'
-		. '<span class="rk-grail__n"><b>' . (int) $data['count'] . '</b>Holy Grails im Shop</span>'
-		. '<a class="rk-grail__btn" href="' . esc_url( $link ) . '">Alle Holy Grails <span aria-hidden="true">→</span></a>'
-		. '</div></div>'
+		. '<p class="rk-grail__sub">Stars, Legenden, Rookies, Parallels und nummerierte Karten ab ' . RK_GRAIL_MIN . ' €. Jede gibt es nur einmal.</p>'
+		. '</div>'
 		. '<ul class="rk-grail__row">' . $slabs . '</ul>'
+		. '<div class="rk-grail__foot">'
+		. '<span class="rk-grail__n"><b>' . (int) $data['count'] . '</b>Holy Grails im Shop</span>'
+		. '<a class="rk-grail__btn" href="' . esc_url( $link ) . '">Alle Holy Grails ansehen <span aria-hidden="true">→</span></a>'
+		. '<span class="rk-grail__trust">Einzelstücke · echte Scans · sicher im Toploader verschickt</span>'
+		. '</div>'
 		. '</div></section>';
 }
 add_action( 'woocommerce_update_product', function () { delete_transient( 'rk_grail_data' ); } );
