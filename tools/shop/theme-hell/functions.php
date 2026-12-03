@@ -2611,9 +2611,19 @@ function rk_cs_request( $method, $path, $query = array(), $body = null ) {
 		return $res;
 	}
 	$code = (int) wp_remote_retrieve_response_code( $res );
+	$data = json_decode( wp_remote_retrieve_body( $res ), true );
+	// Die Abo Antwort enthält den Key selbst: nie weitergeben, nur die letzten 4 Zeichen.
+	if ( is_array( $data ) && ! empty( $data['api_keys'] ) && is_array( $data['api_keys'] ) ) {
+		foreach ( $data['api_keys'] as &$ak ) {
+			if ( is_array( $ak ) && isset( $ak['key'] ) ) {
+				$ak['key'] = '…' . substr( (string) $ak['key'], -4 );
+			}
+		}
+		unset( $ak );
+	}
 	$out  = array(
 		'status' => $code,
-		'data'   => json_decode( wp_remote_retrieve_body( $res ), true ),
+		'data'   => $data,
 		'rl'     => array(
 			'limit'     => wp_remote_retrieve_header( $res, 'x-ratelimit-limit' ),
 			'remaining' => wp_remote_retrieve_header( $res, 'x-ratelimit-remaining' ),
