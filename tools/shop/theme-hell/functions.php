@@ -2488,3 +2488,14 @@ add_action( 'woocommerce_archive_description', function () {
 	if ( ! rk_emp_active() ) return;
 	echo '<p class="rk-emp-intro" style="max-width:640px;margin:6px 0 18px;font-size:16px;opacity:.85">Unsere Empfehlungen: alle Karten über ' . RK_EMP_MIN . ' €, die teuersten zuerst. Stars, Legenden, Rookies und seltene Parallels, jede ein Einzelstück mit echten Scans.</p>';
 }, 5 );
+
+/* ------------------------------------------------------------------
+ * Speicher sparen (03.12.2026): beim Hochladen keine Riesen Zwischengrößen
+ * mehr erzeugen. 1536er, 2048er und medium_large nutzt der Shop nicht
+ * (Produktbild 600, Lightbox nimmt das Original, Raster 300).
+ * ------------------------------------------------------------------ */
+add_filter( 'intermediate_image_sizes_advanced', function ( $sizes ) {
+	unset( $sizes['1536x1536'], $sizes['2048x2048'], $sizes['medium_large'] );
+	return $sizes;
+} );
+add_filter( 'big_image_size_threshold', function () { return 1600; } );
