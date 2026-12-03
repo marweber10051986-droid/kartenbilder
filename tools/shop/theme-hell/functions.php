@@ -2499,3 +2499,61 @@ add_filter( 'intermediate_image_sizes_advanced', function ( $sizes ) {
 	unset( $sizes['1536x1536'], $sizes['2048x2048'], $sizes['medium_large'] );
 	return $sizes;
 } );
+
+/* ------------------------------------------------------------------
+ * IndexNow (03.12.2026): meldet neue und geänderte Seiten an Bing, Yandex,
+ * Seznam, Naver (und damit DuckDuckGo, Ecosia, Yahoo, Qwant über Bing).
+ * Der Schlüssel ist öffentlich gedacht, er liegt unter /4448553f369e8469667e75cf431dd331.txt
+ * Alles einmal melden: POST /wp-json/rookie/v1/indexnow-all (nur Admin).
+ * ------------------------------------------------------------------ */
+define( 'RK_INDEXNOW_KEY', '4448553f369e8469667e75cf431dd331' );
+add_action( 'init', function () {
+	$path = trim( (string) parse_url( $_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH ), '/' );
+	if ( RK_INDEXNOW_KEY . '.txt' === $path ) {
+		header( 'Content-Type: text/plain; charset=utf-8' );
+		echo RK_INDEXNOW_KEY;
+		exit;
+	}
+}, 0 );
+function rk_indexnow_send( $urls ) {
+	$urls = array_values( array_unique( array_filter( (array) $urls ) ) );
+	if ( ! $urls ) return 0;
+	$host = wp_parse_url( home_url(), PHP_URL_HOST );
+	$sent = 0;
+	foreach ( array_chunk( $urls, 9000 ) as $chunk ) {
+		$r = wp_remote_post( 'https://api.indexnow.org/indexnow', array(
+			'timeout'  => 20,
+			'blocking' => true,
+			'headers'  => array( 'Content-Type' => 'application/json; charset=utf-8' ),
+			'body'     => wp_json_encode( array( 'host' => $host, 'key' => RK_INDEXNOW_KEY, 'keyLocation' => home_url( '/' . RK_INDEXNOW_KEY . '.txt' ), 'urlList' => $chunk ) ),
+		) );
+		$sent = is_wp_error( $r ) ? -1 : (int) wp_remote_retrieve_response_code( $r );
+	}
+	return $sent;
+}
+/* Einzelne Seite melden, sobald sie veröffentlicht oder geändert wird (gebündelt pro Aufruf). */
+$GLOBALS['rk_indexnow_queue'] = array();
+add_action( 'save_post', function ( $id, $post ) {
+	if ( wp_is_post_revision( $id ) || 'publish' !== $post->post_status ) return;
+	if ( ! in_array( $post->post_type, array( 'product', 'page', 'post' ), true ) ) return;
+	$GLOBALS['rk_indexnow_queue'][] = get_permalink( $id );
+}, 20, 2 );
+add_action( 'shutdown', function () {
+	if ( ! empty( $GLOBALS['rk_indexnow_queue'] ) ) {
+		rk_indexnow_send( $GLOBALS['rk_indexnow_queue'] );
+	}
+} );
+add_action( 'rest_api_init', function () {
+	register_rest_route( 'rookie/v1', '/indexnow-all', array(
+		'methods'             => 'POST',
+		'permission_callback' => function () { return current_user_can( 'manage_options' ); },
+		'callback'            => function () {
+			$urls = array( home_url( '/' ) );
+			$ids  = get_posts( array( 'post_type' => array( 'product', 'page' ), 'post_status' => 'publish', 'posts_per_page' => -1, 'fields' => 'ids' ) );
+			foreach ( $ids as $id ) $urls[] = get_permalink( $id );
+			foreach ( get_terms( array( 'taxonomy' => 'product_cat', 'hide_empty' => true ) ) as $t ) $urls[] = get_term_link( $t );
+			$urls = array_filter( $urls, 'is_string' );
+			return array( 'urls' => count( $urls ), 'status' => rk_indexnow_send( $urls ) );
+		},
+	) );
+} );
