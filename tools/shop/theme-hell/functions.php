@@ -2317,7 +2317,7 @@ function rk_mr_promo() {
 	$css  = '<style>'
 	. '.rk-mrp{position:relative;margin:0!important;background:#0b0b0b;border-bottom:1px solid var(--rk-line,#262626);overflow:hidden}'
 	. '.rk-mrp::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(-55deg,rgba(255,255,255,.025) 0 2px,transparent 2px 18px);pointer-events:none}'
-	. '.rk-mrp__in{position:relative;max-width:1340px;margin:0 auto;padding:40px var(--rk-pad,20px) 0;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:48px;align-items:end}'
+	. '.rk-mrp__in{position:relative;max-width:1340px;margin:0 auto;padding:40px var(--rk-pad,20px) 0;box-sizing:content-box;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:48px;align-items:end}'
 	. '.rk-mrp__txt{padding-bottom:40px}'
 	. '.rk-mrp__k{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-family:var(--rk-mono);font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--rk-red,#ff3b30)}'
 	. '.rk-mrp__k::before{content:"";width:7px;height:7px;background:var(--rk-red,#ff3b30)}'
