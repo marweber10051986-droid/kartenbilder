@@ -2296,40 +2296,59 @@ add_action( 'woocommerce_single_product_summary', function () {
 }, 13 );
 
 
-/* Mengenrabatt Abschnitt auf der Startseite über den Empfehlungen (03.12.2026). */
+/* Mengenrabatt Streifen auf der Startseite (04.12.2026): volle Breite direkt unter der roten
+ * Kartensuche, Inhalt bündig mit den Abschnitten, Rabattstufen als Treppe. */
 function rk_mr_promo() {
 	if ( ! defined( 'RK_MENGENRABATT_AN' ) ) {
 		return '';
 	}
 	$tiers = function_exists( 'rk_mr_tiers' ) ? rk_mr_tiers() : array( 15 => 20, 10 => 10, 5 => 5 );
 	ksort( $tiers );
-	$cells = '';
+	$steps = '';
+	$i     = 0;
+	$last  = count( $tiers ) - 1;
 	foreach ( $tiers as $min => $pct ) {
-		$cells .= '<div class="rk-mrp__t"><b>' . (int) $pct . '<i>%</i></b><span>ab ' . (int) $min . ' Karten</span></div>';
+		$steps .= '<div class="rk-mrp__s rk-mrp__s--' . ( $i + 1 ) . '">'
+			. ( $i === $last ? '<em class="rk-mrp__tag">Bester Deal</em>' : '' )
+			. '<b>' . (int) $pct . '<i>%</i></b><span>ab ' . (int) $min . ' Karten</span></div>';
+		$i++;
 	}
 	$shop = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'shop' ) : home_url( '/' );
 	$css  = '<style>'
-	. '.rk-mrp{max-width:var(--wp--style--global--content-size,1180px);margin:40px auto 0!important;padding:0 var(--wp--style--root--padding-right,20px);box-sizing:content-box}'
-	. '.rk-mrp__in{display:grid;grid-template-columns:1.1fr 2fr;align-items:center;gap:24px;padding:26px 30px;background:#0b0b0b;color:#fff;border:1px solid rgba(255,255,255,.18);border-left:4px solid var(--rk-red,#ff3b30)}'
-	. '.rk-mrp__k{font-family:var(--rk-mono);font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--rk-red,#ff3b30);margin:0 0 6px}'
-	. '.rk-mrp__h{font-family:var(--rk-display)!important;font-weight:800;text-transform:uppercase;font-size:clamp(28px,3.4vw,44px)!important;line-height:.95!important;margin:0 0 8px!important;color:#fff!important}'
-	. '.rk-mrp__p{margin:0;font-size:15px;opacity:.8}'
-	. '.rk-mrp__p a{color:#fff!important;text-decoration:underline}'
-	. '.rk-mrp__g{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}'
-	. '.rk-mrp__t{background:#151515;border:1px solid rgba(255,255,255,.14);padding:16px 12px;text-align:center}'
-	. '.rk-mrp__t:last-child{background:var(--rk-red,#ff3b30);border-color:var(--rk-red,#ff3b30)}'
-	. '.rk-mrp__t b{display:block;font-family:var(--rk-display);font-weight:800;font-size:clamp(40px,4.6vw,60px);line-height:1}'
-	. '.rk-mrp__t b i{font-style:normal;font-size:.5em;margin-left:2px}'
-	. '.rk-mrp__t span{display:block;margin-top:6px;font-family:var(--rk-mono);font-size:12px;letter-spacing:.1em;text-transform:uppercase}'
-	. '@media(max-width:820px){.rk-mrp__in{grid-template-columns:1fr;padding:22px 18px}}'
-	. '@media(max-width:480px){.rk-mrp{padding:0 16px}.rk-mrp__t{padding:12px 6px}.rk-mrp__t span{font-size:10px;letter-spacing:.04em}}'
-	. '.rk-mrp + .rk-emp{padding-top:40px!important}'
+	. '.rk-mrp{position:relative;margin:0!important;background:#0b0b0b;border-bottom:1px solid var(--rk-line,#262626);overflow:hidden}'
+	. '.rk-mrp::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(-55deg,rgba(255,255,255,.025) 0 2px,transparent 2px 18px);pointer-events:none}'
+	. '.rk-mrp__in{position:relative;max-width:1340px;margin:0 auto;padding:40px var(--rk-pad,20px) 0;box-sizing:border-box;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:48px;align-items:end}'
+	. '.rk-mrp__txt{padding-bottom:40px}'
+	. '.rk-mrp__k{display:flex;align-items:center;gap:8px;margin:0 0 14px;font-family:var(--rk-mono);font-size:12px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--rk-red,#ff3b30)}'
+	. '.rk-mrp__k::before{content:"";width:7px;height:7px;background:var(--rk-red,#ff3b30)}'
+	. '.rk-mrp__h{font-family:var(--rk-display)!important;font-weight:800;text-transform:uppercase;font-size:clamp(38px,4.6vw,66px)!important;line-height:.9!important;letter-spacing:-.005em;margin:0 0 14px!important;color:#fff!important}'
+	. '.rk-mrp__h span{color:var(--rk-red,#ff3b30)}'
+	. '.rk-mrp__p{margin:0 0 22px;font-size:15px;line-height:1.45;color:rgba(255,255,255,.72);max-width:38ch}'
+	. '.rk-mrp__btn{display:inline-flex;align-items:center;gap:10px;background:#fff;color:#0b0b0b!important;text-decoration:none!important;font-family:var(--rk-mono);font-size:13px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;padding:15px 22px;border:2px solid #fff;transition:background .2s,color .2s}'
+	. '.rk-mrp__btn:hover{background:var(--rk-red,#ff3b30);border-color:var(--rk-red,#ff3b30);color:#fff!important}'
+	. '.rk-mrp__st{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:end}'
+	. '.rk-mrp__s{position:relative;display:flex;flex-direction:column;justify-content:space-between;padding:18px 18px 16px;background:#161616;border:1px solid rgba(255,255,255,.14);border-bottom:0;color:#fff;transform-origin:bottom;animation:rkMrpUp .7s cubic-bezier(.2,.8,.2,1) both}'
+	. '.rk-mrp__s--1{height:120px;animation-delay:.05s}.rk-mrp__s--2{height:168px;animation-delay:.15s}.rk-mrp__s--3{height:224px;animation-delay:.25s;background:var(--rk-red,#ff3b30);border-color:var(--rk-red,#ff3b30);overflow:hidden}'
+	. '.rk-mrp__s--3::after{content:"";position:absolute;top:0;bottom:0;width:40%;left:-60%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.28),transparent);animation:rkMrpShine 4.5s ease-in-out 1.2s infinite}'
+	. '.rk-mrp__s b{font-family:var(--rk-display);font-weight:800;font-size:clamp(44px,5vw,76px);line-height:.85;letter-spacing:-.02em}'
+	. '.rk-mrp__s b i{font-style:normal;font-size:.48em;margin-left:3px;vertical-align:top}'
+	. '.rk-mrp__s span{font-family:var(--rk-mono);font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;opacity:.8}'
+	. '.rk-mrp__s--3 span{opacity:1}'
+	. '.rk-mrp__tag{position:absolute;top:-1px;right:-1px;z-index:2;background:#fff;color:#0b0b0b;font-style:normal;font-family:var(--rk-mono);font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;padding:6px 10px}'
+	. '@keyframes rkMrpUp{from{transform:scaleY(.35);opacity:0}to{transform:none;opacity:1}}'
+	. '@keyframes rkMrpShine{0%,70%{left:-60%}100%{left:130%}}'
+	. '@media(max-width:900px){.rk-mrp__in{grid-template-columns:1fr;gap:26px;padding-top:32px}.rk-mrp__txt{padding-bottom:0}.rk-mrp__s--1{height:92px}.rk-mrp__s--2{height:124px}.rk-mrp__s--3{height:160px}.rk-mrp__s{padding:12px 10px}.rk-mrp__s span{font-size:10px;letter-spacing:.06em}}'
+	. '@media(max-width:480px){.rk-mrp__btn{width:100%;justify-content:center;box-sizing:border-box}.rk-mrp__st{gap:8px}.rk-mrp__tag{font-size:9px;padding:4px 6px;letter-spacing:.06em}}'
+	. '@media(prefers-reduced-motion:reduce){.rk-mrp__s,.rk-mrp__s--3::after{animation:none}}'
+	. '.rk-mrp + .rk-emp{padding-top:clamp(56px,7vw,90px)!important}'
 	. '</style>';
-	return $css . '<section class="rk-mrp" aria-label="Mengenrabatt"><div class="rk-mrp__in"><div>'
-		. '<p class="rk-mrp__k">Mengenrabatt</p>'
-		. '<h2 class="rk-mrp__h">Mehr Karten,<br>weniger zahlen</h2>'
-		. '<p class="rk-mrp__p">Wird im Warenkorb automatisch abgezogen, ohne Code. <a href="' . esc_url( $shop ) . '">Jetzt Karten sammeln</a></p>'
-		. '</div><div class="rk-mrp__g">' . $cells . '</div></div></section>';
+	return $css . '<section class="rk-mrp" aria-labelledby="rk-mrp-h"><div class="rk-mrp__in">'
+		. '<div class="rk-mrp__txt"><p class="rk-mrp__k">Mengenrabatt</p>'
+		. '<h2 class="rk-mrp__h" id="rk-mrp-h">Je mehr Karten,<br><span>desto billiger.</span></h2>'
+		. '<p class="rk-mrp__p">Pack dir den Warenkorb voll: Der Rabatt wird automatisch abgezogen, ganz ohne Code.</p>'
+		. '<a class="rk-mrp__btn" href="' . esc_url( $shop ) . '">Jetzt Karten sammeln <span aria-hidden="true">→</span></a></div>'
+		. '<div class="rk-mrp__st" role="list">' . str_replace( '<div class="rk-mrp__s ', '<div role="listitem" class="rk-mrp__s ', $steps ) . '</div>'
+		. '</div></section>';
 }
 
 // Pokémon Mega Sale Banner auf der Startseite zwischen "Such dir deine Liga aus" und "Frisch gezogen" (27.11.2026).
