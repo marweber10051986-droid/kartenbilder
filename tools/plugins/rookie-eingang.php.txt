@@ -1,0 +1,894 @@
+<?php
+/**
+ * Plugin Name: Rookie Kartenbestand Eingang
+ * Description: Eingang für fertig bearbeitete Scans. Pro Karte Ziel (Shop, eBay, beide, behalten, nicht listen) und Preis wählen, dann mit einem Klick im Shop und auf eBay listen und in den Kartenbestand buchen.
+ * Version: 1.1.0
+ * Author: Rookie Business
+ */
+
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
+
+define( 'RK_EG_VER', '1.1.0' );
+
+function rk_eg_table() {
+	global $wpdb;
+	return $wpdb->prefix . 'rk_eingang';
+}
+
+function rk_eg_install() {
+	global $wpdb;
+	require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+	$t = rk_eg_table();
+	$c = $wpdb->get_charset_collate();
+	dbDelta( "CREATE TABLE $t (
+		id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+		batch varchar(64) NOT NULL DEFAULT '',
+		sku varchar(32) NOT NULL DEFAULT '',
+		pos int(11) NOT NULL DEFAULT 0,
+		qty int(11) NOT NULL DEFAULT 1,
+		ziel varchar(16) NOT NULL DEFAULT 'beide',
+		preis decimal(10,2) NOT NULL DEFAULT 0,
+		titel varchar(255) NOT NULL DEFAULT '',
+		data longtext NULL,
+		status varchar(16) NOT NULL DEFAULT 'offen',
+		info text NULL,
+		created datetime NOT NULL DEFAULT '0000-00-00 00:00:00',
+		done datetime NULL,
+		PRIMARY KEY  (id),
+		UNIQUE KEY slot (sku,pos),
+		KEY status (status)
+	) $c;" );
+	update_option( 'rk_eg_db', RK_EG_VER );
+}
+register_activation_hook( __FILE__, 'rk_eg_install' );
+add_action( 'plugins_loaded', function () {
+	if ( get_option( 'rk_eg_db' ) !== RK_EG_VER ) {
+		rk_eg_install();
+	}
+} );
+
+/* ---------- Helpers ---------- */
+
+function rk_eg_ziele() {
+	return array(
+		'beide'    => 'Shop + eBay',
+		'shop'     => 'Nur Shop',
+		'ebay'     => 'Nur eBay',
+		'behalten' => 'Behalten',
+		'nicht'    => 'Nicht listen',
+	);
+}
+
+function rk_eg_e( $s ) {
+	return esc_html( (string) $s );
+}
+
+function rk_eg_slot( $sku, $pos ) {
+	return $sku . '-' . str_pad( (string) intval( $pos ), 2, '0', STR_PAD_LEFT );
+}
+
+function rk_eg_row( $id ) {
+	global $wpdb;
+	$r = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . rk_eg_table() . ' WHERE id=%d', $id ) );
+	if ( $r ) {
+		$r->d = json_decode( (string) $r->data, true );
+		if ( ! is_array( $r->d ) ) {
+			$r->d = array();
+		}
+	}
+	return $r;
+}
+
+function rk_eg_save_data( $id, $d, $extra = array() ) {
+	global $wpdb;
+	$extra['data'] = wp_json_encode( $d );
+	$wpdb->update( rk_eg_table(), $extra, array( 'id' => $id ) );
+}
+
+function rk_eg_count_open() {
+	global $wpdb;
+	return (int) $wpdb->get_var( 'SELECT COUNT(*) FROM ' . rk_eg_table() . " WHERE status<>'fertig'" );
+}
+
+/* ---------- eBay Trading API (Token kommt aus dem eBay Abgleich Plugin) ---------- */
+
+function rk_eg_token() {
+	if ( ! function_exists( 'rk_eb_access_token' ) ) {
+		return new WP_Error( 'rk_eg', 'eBay Abgleich Plugin ist nicht aktiv.' );
+	}
+	$t = rk_eb_access_token();
+	if ( is_wp_error( $t ) ) {
+		return $t;
+	}
+	if ( is_array( $t ) ) {
+		$t = isset( $t['access_token'] ) ? $t['access_token'] : ( isset( $t['token'] ) ? $t['token'] : '' );
+	}
+	if ( ! is_string( $t ) || '' === $t ) {
+		return new WP_Error( 'rk_eg', 'Kein eBay Token. Bitte unter eBay Abgleich neu verbinden.' );
+	}
+	return $t;
+}
+
+function rk_eg_trading( $call, $inner ) {
+	$tok = rk_eg_token();
+	if ( is_wp_error( $tok ) ) {
+		return $tok;
+	}
+	$xml = '<?xml version="1.0" encoding="utf-8"?><' . $call . 'Request xmlns="urn:ebay:apis:eBLBaseComponents"><ErrorLanguage>de_DE</ErrorLanguage><WarningLevel>High</WarningLevel>' . $inner . '</' . $call . 'Request>';
+	$res = wp_remote_post( 'https://api.ebay.com/ws/api.dll', array(
+		'timeout' => 60,
+		'headers' => array(
+			'Content-Type'                   => 'text/xml; charset=utf-8',
+			'X-EBAY-API-IAF-TOKEN'           => $tok,
+			'X-EBAY-API-CALL-NAME'           => $call,
+			'X-EBAY-API-SITEID'              => '77',
+			'X-EBAY-API-COMPATIBILITY-LEVEL' => '1193',
+		),
+		'body'    => $xml,
+	) );
+	if ( is_wp_error( $res ) ) {
+		return $res;
+	}
+	$body = wp_remote_retrieve_body( $res );
+	libxml_use_internal_errors( true );
+	$x = simplexml_load_string( $body );
+	if ( ! $x ) {
+		return new WP_Error( 'rk_eg', 'eBay Antwort nicht lesbar (HTTP ' . wp_remote_retrieve_response_code( $res ) . ').' );
+	}
+	return $x;
+}
+
+function rk_eg_ebay_errors( $x, $only_errors = true ) {
+	$out = array();
+	if ( isset( $x->Errors ) ) {
+		foreach ( $x->Errors as $e ) {
+			$sev = (string) $e->SeverityCode;
+			if ( $only_errors && 'Error' !== $sev ) {
+				continue;
+			}
+			$out[] = trim( (string) ( $e->LongMessage ? $e->LongMessage : $e->ShortMessage ) ) . ' (' . (string) $e->ErrorCode . ')';
+		}
+	}
+	return $out;
+}
+
+function rk_eg_x( $s ) {
+	return htmlspecialchars( (string) $s, ENT_XML1 | ENT_QUOTES, 'UTF-8' );
+}
+
+/** Vorlage (Beschreibung, Versand, Rücknahme, Zahlung, Standort) aus dem neuesten aktiven eBay Angebot holen. */
+function rk_eg_fetch_tpl( $item_id = '' ) {
+	if ( ! $item_id ) {
+		$x = rk_eg_trading( 'GetMyeBaySelling', '<ActiveList><Include>true</Include><Sort>StartTimeDescending</Sort><Pagination><EntriesPerPage>1</EntriesPerPage><PageNumber>1</PageNumber></Pagination></ActiveList>' );
+		if ( is_wp_error( $x ) ) {
+			return $x;
+		}
+		if ( isset( $x->ActiveList->ItemArray->Item[0] ) ) {
+			$item_id = (string) $x->ActiveList->ItemArray->Item[0]->ItemID;
+		}
+		if ( ! $item_id ) {
+			$err = rk_eg_ebay_errors( $x );
+			return new WP_Error( 'rk_eg', 'Kein aktives eBay Angebot gefunden. ' . implode( ' ', $err ) );
+		}
+	}
+	$x = rk_eg_trading( 'GetItem', '<ItemID>' . rk_eg_x( $item_id ) . '</ItemID><DetailLevel>ReturnAll</DetailLevel>' );
+	if ( is_wp_error( $x ) ) {
+		return $x;
+	}
+	if ( ! isset( $x->Item ) ) {
+		return new WP_Error( 'rk_eg', 'GetItem fehlgeschlagen: ' . implode( ' ', rk_eg_ebay_errors( $x ) ) );
+	}
+	$it   = $x->Item;
+	$desc = (string) $it->Description;
+	$n    = 0;
+	$desc = preg_replace( '~(Zustand</h2>\s*<p[^>]*>)(.*?)(</p>)~su', '$1{ZUSTAND}$3', $desc, 1, $n );
+	$sp   = $it->SellerProfiles;
+	$tpl  = array(
+		'item'      => $item_id,
+		'title'     => (string) $it->Title,
+		'desc'      => $desc,
+		'desc_ok'   => $n > 0,
+		'ship_id'   => (string) $sp->SellerShippingProfile->ShippingProfileID,
+		'ship_name' => (string) $sp->SellerShippingProfile->ShippingProfileName,
+		'ret_id'    => (string) $sp->SellerReturnProfile->ReturnProfileID,
+		'ret_name'  => (string) $sp->SellerReturnProfile->ReturnProfileName,
+		'pay_id'    => (string) $sp->SellerPaymentProfile->PaymentProfileID,
+		'pay_name'  => (string) $sp->SellerPaymentProfile->PaymentProfileName,
+		'location'  => (string) $it->Location,
+		'postal'    => (string) $it->PostalCode,
+		'country'   => (string) $it->Country,
+		'dispatch'  => (string) $it->DispatchTimeMax,
+		'fetched'   => current_time( 'mysql' ),
+	);
+	update_option( 'rk_eg_tpl', $tpl, false );
+	return $tpl;
+}
+
+function rk_eg_add_ebay( $row, $verify = false ) {
+	$d   = $row->d;
+	$e   = isset( $d['ebay'] ) && is_array( $d['ebay'] ) ? $d['ebay'] : array();
+	$tpl = get_option( 'rk_eg_tpl' );
+	if ( ! is_array( $tpl ) || empty( $tpl['desc'] ) ) {
+		return new WP_Error( 'rk_eg', 'Noch keine eBay Vorlage. Oben auf "Vorlage aus neuestem eBay Angebot holen" klicken.' );
+	}
+	if ( empty( $tpl['desc_ok'] ) ) {
+		return new WP_Error( 'rk_eg', 'In der eBay Vorlage fehlt der Zustand Abschnitt. Vorlage neu holen.' );
+	}
+	$title = ! empty( $e['title'] ) ? $e['title'] : $row->titel;
+	if ( function_exists( 'mb_substr' ) ) {
+		$title = mb_substr( $title, 0, 80 );
+	}
+	$desc  = str_replace( '{ZUSTAND}', isset( $e['zustand'] ) ? $e['zustand'] : '', $tpl['desc'] );
+	$price = number_format( (float) $row->preis, 2, '.', '' );
+	$cat   = ! empty( $e['category'] ) ? $e['category'] : '261328';
+	$i     = '<Item>';
+	$i    .= '<Title>' . rk_eg_x( $title ) . '</Title>';
+	$i    .= '<Description><![CDATA[' . str_replace( ']]>', ']]]]><![CDATA[>', $desc ) . ']]></Description>';
+	$i    .= '<PrimaryCategory><CategoryID>' . rk_eg_x( $cat ) . '</CategoryID></PrimaryCategory>';
+	$i    .= '<StartPrice currencyID="EUR">' . $price . '</StartPrice>';
+	$i    .= '<CategoryMappingAllowed>true</CategoryMappingAllowed>';
+	$i    .= '<ConditionID>' . rk_eg_x( ! empty( $e['condition_id'] ) ? $e['condition_id'] : '4000' ) . '</ConditionID>';
+	if ( ! empty( $e['descriptors'] ) && is_array( $e['descriptors'] ) ) {
+		$i .= '<ConditionDescriptors>';
+		foreach ( $e['descriptors'] as $cd ) {
+			$i .= '<ConditionDescriptor><Name>' . rk_eg_x( $cd['name'] ) . '</Name>';
+			if ( isset( $cd['value'] ) && '' !== $cd['value'] ) {
+				$i .= '<Value>' . rk_eg_x( $cd['value'] ) . '</Value>';
+			}
+			if ( isset( $cd['info'] ) && '' !== $cd['info'] ) {
+				$i .= '<AdditionalInfo>' . rk_eg_x( $cd['info'] ) . '</AdditionalInfo>';
+			}
+			$i .= '</ConditionDescriptor>';
+		}
+		$i .= '</ConditionDescriptors>';
+	}
+	$i .= '<Country>' . rk_eg_x( $tpl['country'] ? $tpl['country'] : 'DE' ) . '</Country>';
+	$i .= '<Currency>EUR</Currency>';
+	if ( $tpl['location'] ) {
+		$i .= '<Location>' . rk_eg_x( $tpl['location'] ) . '</Location>';
+	}
+	if ( $tpl['postal'] ) {
+		$i .= '<PostalCode>' . rk_eg_x( $tpl['postal'] ) . '</PostalCode>';
+	}
+	$i .= '<DispatchTimeMax>' . intval( $tpl['dispatch'] ? $tpl['dispatch'] : 1 ) . '</DispatchTimeMax>';
+	$i .= '<ListingDuration>GTC</ListingDuration><ListingType>FixedPriceItem</ListingType>';
+	$i .= '<Quantity>' . max( 1, intval( $row->qty ) ) . '</Quantity>';
+	$i .= '<SKU>' . rk_eg_x( $row->sku ) . '</SKU>';
+	$i .= '<Site>Germany</Site>';
+	if ( ! empty( $d['img'] ) && is_array( $d['img'] ) ) {
+		$i .= '<PictureDetails>';
+		foreach ( $d['img'] as $u ) {
+			$i .= '<PictureURL>' . rk_eg_x( $u ) . '</PictureURL>';
+		}
+		$i .= '</PictureDetails>';
+	}
+	if ( ! empty( $e['specifics'] ) && is_array( $e['specifics'] ) ) {
+		$i .= '<ItemSpecifics>';
+		foreach ( $e['specifics'] as $k => $v ) {
+			if ( '' === (string) $v ) {
+				continue;
+			}
+			$i .= '<NameValueList><Name>' . rk_eg_x( $k ) . '</Name>';
+			foreach ( (array) $v as $vv ) {
+				$i .= '<Value>' . rk_eg_x( $vv ) . '</Value>';
+			}
+			$i .= '</NameValueList>';
+		}
+		$i .= '</ItemSpecifics>';
+	}
+	$i .= '<SellerProfiles>';
+	if ( $tpl['ship_id'] ) {
+		$i .= '<SellerShippingProfile><ShippingProfileID>' . rk_eg_x( $tpl['ship_id'] ) . '</ShippingProfileID></SellerShippingProfile>';
+	}
+	if ( $tpl['ret_id'] ) {
+		$i .= '<SellerReturnProfile><ReturnProfileID>' . rk_eg_x( $tpl['ret_id'] ) . '</ReturnProfileID></SellerReturnProfile>';
+	}
+	if ( $tpl['pay_id'] ) {
+		$i .= '<SellerPaymentProfile><PaymentProfileID>' . rk_eg_x( $tpl['pay_id'] ) . '</PaymentProfileID></SellerPaymentProfile>';
+	}
+	$i .= '</SellerProfiles>';
+	// Preisvorschlag standardmäßig aus (Marcel, 10.12.2026)
+	$i .= '<BestOfferDetails><BestOfferEnabled>false</BestOfferEnabled></BestOfferDetails>';
+	$i .= '</Item>';
+
+	$x = rk_eg_trading( $verify ? 'VerifyAddFixedPriceItem' : 'AddFixedPriceItem', $i );
+	if ( is_wp_error( $x ) ) {
+		return $x;
+	}
+	$err = rk_eg_ebay_errors( $x );
+	if ( 'Failure' === (string) $x->Ack || ( $err && ! isset( $x->ItemID ) ) ) {
+		return new WP_Error( 'rk_eg', 'eBay: ' . implode( ' | ', $err ) );
+	}
+	$fees = 0;
+	$fdet = array();
+	if ( isset( $x->Fees->Fee ) ) {
+		foreach ( $x->Fees->Fee as $f ) {
+			$v = (float) $f->Fee;
+			if ( $v > 0 ) {
+				$fdet[] = (string) $f->Name . ' ' . number_format( $v, 2, ',', '' );
+				if ( 'ListingFee' !== (string) $f->Name ) {
+					$fees += $v;
+				}
+			}
+		}
+	}
+	return array(
+		'id'       => (string) $x->ItemID,
+		'fees'     => $fees,
+		'fee_det'  => $fdet,
+		'warnings' => rk_eg_ebay_errors( $x, false ),
+	);
+}
+
+/* ---------- Shop ---------- */
+
+function rk_eg_attr_term_ids( $attr_id, $values ) {
+	$a = function_exists( 'wc_get_attribute' ) ? wc_get_attribute( $attr_id ) : null;
+	if ( ! $a ) {
+		return array( null, array() );
+	}
+	$tax = $a->slug;
+	if ( ! taxonomy_exists( $tax ) ) {
+		register_taxonomy( $tax, 'product', array( 'hierarchical' => false, 'show_ui' => false, 'query_var' => false, 'rewrite' => false ) );
+	}
+	$ids = array();
+	foreach ( (array) $values as $v ) {
+		$v = trim( (string) $v );
+		if ( '' === $v ) {
+			continue;
+		}
+		$t = get_term_by( 'name', $v, $tax );
+		if ( ! $t ) {
+			$n = wp_insert_term( $v, $tax );
+			if ( is_wp_error( $n ) ) {
+				if ( isset( $n->error_data['term_exists'] ) ) {
+					$ids[] = (int) $n->error_data['term_exists'];
+				}
+				continue;
+			}
+			$ids[] = (int) $n['term_id'];
+		} else {
+			$ids[] = (int) $t->term_id;
+		}
+	}
+	return array( $tax, $ids );
+}
+
+function rk_eg_sideload( $url, $name, $alt ) {
+	require_once ABSPATH . 'wp-admin/includes/media.php';
+	require_once ABSPATH . 'wp-admin/includes/file.php';
+	require_once ABSPATH . 'wp-admin/includes/image.php';
+	$tmp = download_url( $url, 60 );
+	if ( is_wp_error( $tmp ) ) {
+		return $tmp;
+	}
+	$ext  = pathinfo( wp_parse_url( $url, PHP_URL_PATH ), PATHINFO_EXTENSION );
+	$file = array(
+		'name'     => sanitize_file_name( $name . '.' . ( $ext ? $ext : 'webp' ) ),
+		'tmp_name' => $tmp,
+	);
+	$id = media_handle_sideload( $file, 0, $alt );
+	if ( is_wp_error( $id ) ) {
+		@unlink( $tmp );
+		return $id;
+	}
+	update_post_meta( $id, '_wp_attachment_image_alt', $alt );
+	return $id;
+}
+
+function rk_eg_add_shop( $row ) {
+	if ( ! function_exists( 'wc_get_product_id_by_sku' ) ) {
+		return new WP_Error( 'rk_eg', 'WooCommerce ist nicht aktiv.' );
+	}
+	$d    = $row->d;
+	$s    = isset( $d['shop'] ) && is_array( $d['shop'] ) ? $d['shop'] : array();
+	$psku = ! empty( $s['sku'] ) ? $s['sku'] : rk_eg_slot( $row->sku, $row->pos );
+	$pid  = wc_get_product_id_by_sku( $psku );
+	$p    = $pid ? wc_get_product( $pid ) : new WC_Product_Simple();
+	$name = ! empty( $s['name'] ) ? $s['name'] : $row->titel;
+	$p->set_name( $name );
+	$p->set_sku( $psku );
+	$p->set_regular_price( wc_format_decimal( $row->preis ) );
+	$p->set_manage_stock( true );
+	$p->set_stock_quantity( max( 1, intval( $row->qty ) ) );
+	$p->set_stock_status( 'instock' );
+	$p->set_status( 'publish' );
+	if ( ! empty( $s['desc'] ) ) {
+		$p->set_description( $s['desc'] );
+	}
+	if ( ! empty( $s['short'] ) ) {
+		$p->set_short_description( $s['short'] );
+	}
+	if ( ! empty( $s['cats'] ) ) {
+		$p->set_category_ids( array_map( 'intval', (array) $s['cats'] ) );
+	}
+	if ( ! empty( $s['attrs'] ) && is_array( $s['attrs'] ) ) {
+		$list = array();
+		$i    = 0;
+		foreach ( $s['attrs'] as $a ) {
+			$vals = (array) ( isset( $a['options'] ) ? $a['options'] : array() );
+			$at   = new WC_Product_Attribute();
+			if ( ! empty( $a['id'] ) ) {
+				list( $tax, $ids ) = rk_eg_attr_term_ids( intval( $a['id'] ), $vals );
+				if ( ! $tax || ! $ids ) {
+					continue;
+				}
+				$at->set_id( intval( $a['id'] ) );
+				$at->set_name( $tax );
+				$at->set_options( $ids );
+			} else {
+				$at->set_id( 0 );
+				$at->set_name( $a['name'] );
+				$at->set_options( $vals );
+			}
+			$at->set_position( $i++ );
+			$at->set_visible( true );
+			$at->set_variation( false );
+			$list[] = $at;
+		}
+		if ( $list ) {
+			$p->set_attributes( $list );
+		}
+	}
+	$pid = $p->save();
+	if ( ! $pid ) {
+		return new WP_Error( 'rk_eg', 'Produkt konnte nicht gespeichert werden.' );
+	}
+	// Bilder nur beim ersten Mal
+	if ( ! $p->get_image_id() && ! empty( $s['img'] ) && is_array( $s['img'] ) ) {
+		$ids  = array();
+		$slug = ! empty( $s['slug'] ) ? $s['slug'] : sanitize_title( $name );
+		foreach ( array_values( $s['img'] ) as $k => $u ) {
+			$alt = 0 === $k ? $name : $name . ' Rückseite';
+			$mid = rk_eg_sideload( $u, $slug . ( 0 === $k ? '-vorderseite' : '-rueckseite' ), $alt );
+			if ( ! is_wp_error( $mid ) ) {
+				$ids[] = $mid;
+			}
+		}
+		if ( $ids ) {
+			$p = wc_get_product( $pid );
+			$p->set_image_id( $ids[0] );
+			$p->set_gallery_image_ids( array_slice( $ids, 1 ) );
+			$p->save();
+		}
+	}
+	$slots = array();
+	for ( $k = 0; $k < max( 1, intval( $row->qty ) ); $k++ ) {
+		$slots[] = rk_eg_slot( $row->sku, intval( $row->pos ) + $k );
+	}
+	update_post_meta( $pid, '_rk_slots', implode( ',', $slots ) );
+	update_post_meta( $pid, '_rk_desc_v2', '1' );
+	return array( 'id' => $pid, 'sku' => $psku );
+}
+
+/* ---------- Kartenbestand ---------- */
+
+function rk_eg_book_kb( $row ) {
+	if ( ! function_exists( 'rk_kb_import_pakete' ) ) {
+		return 'Kartenbestand Plugin fehlt';
+	}
+	$d    = $row->d;
+	$card = isset( $d['kb'] ) && is_array( $d['kb'] ) ? $d['kb'] : array();
+	$kind = ! empty( $d['kind'] ) ? $d['kind'] : 'sports';
+	$card['pos']   = intval( $row->pos );
+	$card['qty']   = max( 1, intval( $row->qty ) );
+	$card['title'] = $row->titel;
+	$card['price'] = (float) $row->preis;
+	if ( 'behalten' === $row->ziel ) {
+		$card['empf'] = 'behalten';
+	} elseif ( empty( $card['empf'] ) || 'behalten' === $card['empf'] ) {
+		$card['empf'] = 'verkaufen';
+	}
+	if ( 'nicht' === $row->ziel ) {
+		$card['grund'] = trim( ( isset( $card['grund'] ) ? $card['grund'] . ' ' : '' ) . '(nicht gelistet)' );
+	}
+	if ( ! empty( $d['done']['shop_sku'] ) ) {
+		$card['shop']     = true;
+		$card['shop_sku'] = $d['done']['shop_sku'];
+		$card['shop_preis'] = (float) $row->preis;
+	}
+	if ( ! empty( $d['done']['ebay_id'] ) ) {
+		$card['ebay'] = array( 'id' => $d['done']['ebay_id'] );
+	}
+	if ( empty( $card['img'] ) && ! empty( $d['img'][0] ) ) {
+		$card['img'] = $d['img'][0];
+	}
+	$pakete = array(
+		$row->sku => array(
+			'kind'  => $kind,
+			'cards' => array( (string) intval( $row->pos ) => $card ),
+		),
+	);
+	$r = rk_kb_import_pakete( $pakete );
+	return is_wp_error( $r ) ? $r->get_error_message() : 'ok';
+}
+
+/* ---------- Eine Karte abschließen ---------- */
+
+function rk_eg_process( $id, $verify = false ) {
+	$row = rk_eg_row( $id );
+	if ( ! $row ) {
+		return new WP_Error( 'rk_eg', 'Karte nicht gefunden.' );
+	}
+	if ( 'fertig' === $row->status && ! $verify ) {
+		return array( 'status' => 'fertig', 'info' => $row->info );
+	}
+	$d = $row->d;
+	if ( ! isset( $d['done'] ) || ! is_array( $d['done'] ) ) {
+		$d['done'] = array();
+	}
+	$info = array();
+	$z    = $row->ziel;
+
+	if ( in_array( $z, array( 'ebay', 'beide' ), true ) ) {
+		if ( $verify ) {
+			$r = rk_eg_add_ebay( $row, true );
+			if ( is_wp_error( $r ) ) {
+				return array( 'status' => 'fehler', 'info' => 'Test: ' . $r->get_error_message() );
+			}
+			return array( 'status' => 'test_ok', 'info' => 'eBay Test ok, Gebühren ' . number_format( $r['fees'], 2, ',', '' ) . ' €' . ( $r['fee_det'] ? ' (' . implode( ', ', $r['fee_det'] ) . ')' : '' ) . ( $r['warnings'] ? ' | Hinweise: ' . implode( ' | ', $r['warnings'] ) : '' ) );
+		}
+		if ( empty( $d['done']['ebay_id'] ) ) {
+			$r = rk_eg_add_ebay( $row );
+			if ( is_wp_error( $r ) ) {
+				rk_eg_save_data( $id, $d, array( 'status' => 'fehler', 'info' => $r->get_error_message() ) );
+				return array( 'status' => 'fehler', 'info' => $r->get_error_message() );
+			}
+			$d['done']['ebay_id']  = $r['id'];
+			$d['done']['ebay_fee'] = $r['fees'];
+			rk_eg_save_data( $id, $d );
+		}
+		$info[] = 'eBay ' . $d['done']['ebay_id'] . ( ! empty( $d['done']['ebay_fee'] ) ? ' (Gebühr ' . number_format( (float) $d['done']['ebay_fee'], 2, ',', '' ) . ' €)' : '' );
+	} elseif ( $verify ) {
+		return array( 'status' => 'test_ok', 'info' => 'kein eBay' );
+	}
+
+	if ( in_array( $z, array( 'shop', 'beide' ), true ) ) {
+		if ( empty( $d['done']['shop_id'] ) ) {
+			$r = rk_eg_add_shop( $row );
+			if ( is_wp_error( $r ) ) {
+				rk_eg_save_data( $id, $d, array( 'status' => 'fehler', 'info' => 'Shop: ' . $r->get_error_message() ) );
+				return array( 'status' => 'fehler', 'info' => 'Shop: ' . $r->get_error_message() );
+			}
+			$d['done']['shop_id']  = $r['id'];
+			$d['done']['shop_sku'] = $r['sku'];
+			rk_eg_save_data( $id, $d );
+		}
+		if ( ! empty( $d['done']['ebay_id'] ) ) {
+			update_post_meta( $d['done']['shop_id'], '_rk_ebay_ids', array( $d['done']['ebay_id'] ) );
+		}
+		$info[] = 'Shop #' . $d['done']['shop_id'];
+	}
+
+	$row->d = $d;
+	$kb     = rk_eg_book_kb( $row );
+	$info[] = 'ok' === $kb ? 'Bestand' : 'Bestand: ' . $kb;
+	if ( 'behalten' === $z ) {
+		array_unshift( $info, 'behalten' );
+	} elseif ( 'nicht' === $z ) {
+		array_unshift( $info, 'nicht gelistet' );
+	}
+	$txt = implode( ', ', $info );
+	rk_eg_save_data( $id, $d, array( 'status' => 'fertig', 'info' => $txt, 'done' => current_time( 'mysql' ) ) );
+	return array( 'status' => 'fertig', 'info' => $txt );
+}
+
+/* ---------- AJAX ---------- */
+
+function rk_eg_guard() {
+	if ( ! current_user_can( 'manage_woocommerce' ) || ! check_ajax_referer( 'rk_eg', 'nonce', false ) ) {
+		wp_send_json_error( 'keine Berechtigung', 403 );
+	}
+}
+
+add_action( 'wp_ajax_rk_eg', function () {
+	rk_eg_guard();
+	global $wpdb;
+	$t  = rk_eg_table();
+	$do = isset( $_REQUEST['do'] ) ? sanitize_key( wp_unslash( $_REQUEST['do'] ) ) : '';
+
+	if ( 'add' === $do ) {
+		// Claude bucht fertig bearbeitete Karten in den Eingang. Body: {cards:[{batch,sku,pos,qty,ziel,preis,titel,data:{...}}]}
+		$in    = json_decode( file_get_contents( 'php://input' ), true );
+		$cards = isset( $in['cards'] ) && is_array( $in['cards'] ) ? $in['cards'] : array();
+		$n     = 0;
+		$skip  = 0;
+		foreach ( $cards as $c ) {
+			$sku = sanitize_text_field( $c['sku'] );
+			$pos = intval( $c['pos'] );
+			$ex  = $wpdb->get_row( $wpdb->prepare( "SELECT id,status FROM $t WHERE sku=%s AND pos=%d", $sku, $pos ) );
+			if ( $ex && 'fertig' === $ex->status ) {
+				$skip++;
+				continue;
+			}
+			$ziel = isset( $c['ziel'] ) && isset( rk_eg_ziele()[ $c['ziel'] ] ) ? $c['ziel'] : 'beide';
+			$row  = array(
+				'batch'   => sanitize_text_field( isset( $c['batch'] ) ? $c['batch'] : '' ),
+				'sku'     => $sku,
+				'pos'     => $pos,
+				'qty'     => max( 1, intval( isset( $c['qty'] ) ? $c['qty'] : 1 ) ),
+				'ziel'    => $ziel,
+				'preis'   => (float) $c['preis'],
+				'titel'   => sanitize_text_field( $c['titel'] ),
+				'data'    => wp_json_encode( isset( $c['data'] ) ? $c['data'] : array() ),
+				'status'  => 'offen',
+				'info'    => '',
+				'created' => current_time( 'mysql' ),
+			);
+			if ( $ex ) {
+				$wpdb->update( $t, $row, array( 'id' => $ex->id ) );
+			} else {
+				$wpdb->insert( $t, $row );
+			}
+			$n++;
+		}
+		wp_send_json_success( array( 'gebucht' => $n, 'uebersprungen' => $skip, 'offen' => rk_eg_count_open() ) );
+	}
+
+	if ( 'save' === $do ) {
+		$id = intval( $_POST['id'] );
+		$f  = sanitize_key( $_POST['f'] );
+		$v  = wp_unslash( $_POST['v'] );
+		$ok = false;
+		if ( 'ziel' === $f && isset( rk_eg_ziele()[ $v ] ) ) {
+			$ok = $wpdb->update( $t, array( 'ziel' => $v ), array( 'id' => $id ) );
+		} elseif ( 'preis' === $f ) {
+			$p  = (float) str_replace( ',', '.', $v );
+			$ok = $p > 0 ? $wpdb->update( $t, array( 'preis' => $p ), array( 'id' => $id ) ) : false;
+		} elseif ( 'titel' === $f ) {
+			$ok = $wpdb->update( $t, array( 'titel' => sanitize_text_field( $v ) ), array( 'id' => $id ) );
+		}
+		$wpdb->query( $wpdb->prepare( "UPDATE $t SET status='offen' WHERE id=%d AND status='fehler'", $id ) );
+		wp_send_json_success( array( 'ok' => false !== $ok ) );
+	}
+
+	if ( 'process' === $do ) {
+		@set_time_limit( 180 );
+		$r = rk_eg_process( intval( $_POST['id'] ), ! empty( $_POST['verify'] ) );
+		if ( is_wp_error( $r ) ) {
+			wp_send_json_error( $r->get_error_message() );
+		}
+		wp_send_json_success( $r );
+	}
+
+	if ( 'tpl' === $do ) {
+		$r = rk_eg_fetch_tpl( isset( $_POST['item'] ) ? sanitize_text_field( wp_unslash( $_POST['item'] ) ) : '' );
+		if ( is_wp_error( $r ) ) {
+			wp_send_json_error( $r->get_error_message() );
+		}
+		wp_send_json_success( array( 'item' => $r['item'], 'ship' => $r['ship_name'], 'desc_ok' => $r['desc_ok'] ) );
+	}
+
+	if ( 'del' === $do ) {
+		$wpdb->delete( $t, array( 'id' => intval( $_POST['id'] ), 'status' => 'offen' ) );
+		$wpdb->delete( $t, array( 'id' => intval( $_POST['id'] ), 'status' => 'fehler' ) );
+		wp_send_json_success();
+	}
+
+	if ( 'liste' === $do ) {
+		$rows = $wpdb->get_results( "SELECT id,batch,sku,pos,qty,ziel,preis,titel,status,info FROM $t ORDER BY id DESC LIMIT 300" );
+		wp_send_json_success( $rows );
+	}
+
+	wp_send_json_error( 'unbekannt' );
+} );
+
+/* ---------- Admin Seite ---------- */
+
+add_action( 'admin_menu', function () {
+	$n = rk_eg_count_open();
+	add_submenu_page( 'woocommerce', 'Kartenbestand Eingang', 'Eingang' . ( $n ? ' <span class="awaiting-mod">' . $n . '</span>' : '' ), 'manage_woocommerce', 'rk-kb-eingang', 'rk_eg_page', 57 );
+}, 60 );
+
+// Reiter "Eingang" in die Kartenbestand Navigation einhängen
+add_action( 'admin_footer', function () {
+	if ( empty( $_GET['page'] ) || 'rk-kartenbestand' !== $_GET['page'] ) {
+		return;
+	}
+	$url = admin_url( 'admin.php?page=rk-kb-eingang' );
+	$n   = rk_eg_count_open();
+	?>
+	<script>
+	(function(){
+		var links=[].slice.call(document.querySelectorAll('a')).filter(function(a){return /[?&]tab=scanner/.test(a.getAttribute('href')||'')&&a.textContent.trim()==='Scanner';});
+		if(!links.length)return;var s=links[0],e=s.cloneNode(true);
+		e.setAttribute('href',<?php echo wp_json_encode( $url ); ?>);
+		e.classList.remove('nav-tab-active');e.removeAttribute('aria-current');
+		e.textContent='Eingang<?php echo $n ? ' (' . intval( $n ) . ')' : ''; ?>';
+		s.parentNode.insertBefore(e,s.nextSibling);
+	})();
+	</script>
+	<?php
+} );
+
+function rk_eg_page() {
+	global $wpdb;
+	$t       = rk_eg_table();
+	$alle    = ! empty( $_GET['alle'] );
+	$rows    = $wpdb->get_results( 'SELECT * FROM ' . $t . ( $alle ? '' : " WHERE status<>'fertig'" ) . ' ORDER BY batch ASC, sku ASC, pos ASC LIMIT 500' );
+	$tpl     = get_option( 'rk_eg_tpl' );
+	$ziele   = rk_eg_ziele();
+	$tabs    = array( 'bestand' => 'Bestand', 'boxen' => 'Boxen', 'werte' => 'Wert und Empfehlung', 'verkaeufe' => 'Verkäufe und Umsatz', 'sammlung' => 'Sammlung und Rookies', 'scanner' => 'Scanner' );
+	$sum     = 0;
+	$cnt     = array();
+	foreach ( $rows as $r ) {
+		if ( 'fertig' !== $r->status ) {
+			$cnt[ $r->ziel ] = ( isset( $cnt[ $r->ziel ] ) ? $cnt[ $r->ziel ] : 0 ) + 1;
+			if ( in_array( $r->ziel, array( 'shop', 'ebay', 'beide' ), true ) ) {
+				$sum += $r->preis * $r->qty;
+			}
+		}
+	}
+	?>
+	<div class="wrap rk-eg">
+		<h1>Kartenbestand</h1>
+		<nav class="nav-tab-wrapper">
+			<?php foreach ( $tabs as $k => $l ) : ?>
+				<a class="nav-tab" href="<?php echo esc_url( admin_url( 'admin.php?page=rk-kartenbestand&tab=' . $k ) ); ?>"><?php echo rk_eg_e( $l ); ?></a>
+			<?php endforeach; ?>
+			<a class="nav-tab nav-tab-active" href="<?php echo esc_url( admin_url( 'admin.php?page=rk-kb-eingang' ) ); ?>">Eingang</a>
+		</nav>
+		<style>
+			.rk-eg table{border-collapse:collapse;width:100%;background:#fff;margin-top:10px}
+			.rk-eg th,.rk-eg td{padding:6px 8px;border-bottom:1px solid #e2e4e7;text-align:left;vertical-align:middle}
+			.rk-eg th{background:#f6f7f7;font-weight:600}
+			.rk-eg img.rk-th{width:56px;height:auto;border-radius:3px;cursor:zoom-in}
+			.rk-eg .rk-pr{width:80px}
+			.rk-eg .rk-ti{width:100%;min-width:260px}
+			.rk-eg tr.st-fertig{opacity:.55}
+			.rk-eg tr.st-fehler td{background:#fdecea}
+			.rk-eg tr.z-behalten td{background:#fff8e1}
+			.rk-eg tr.z-nicht td{background:#f3f3f3}
+			.rk-eg .rk-box{background:#fff;border:1px solid #dcdcde;padding:12px 16px;margin:14px 0}
+			.rk-eg .rk-big{font-size:15px;padding:8px 22px!important;height:auto!important}
+			.rk-eg .rk-info{font-size:12px;color:#50575e}
+			.rk-eg .rk-batch td{background:#1d2327;color:#fff;font-weight:600}
+			#rk-zoom{position:fixed;inset:0;background:rgba(0,0,0,.8);display:none;z-index:100000;align-items:center;justify-content:center;gap:20px}
+			#rk-zoom img{max-height:90vh;max-width:45vw}
+		</style>
+
+		<div class="rk-box">
+			<strong>eBay Vorlage:</strong>
+			<?php if ( is_array( $tpl ) && ! empty( $tpl['item'] ) ) : ?>
+				Beschreibung, Versand und Rücknahme kommen aus Angebot <?php echo rk_eg_e( $tpl['item'] ); ?> (<?php echo rk_eg_e( $tpl['title'] ); ?>), geholt am <?php echo rk_eg_e( $tpl['fetched'] ); ?>.
+				Versand: <strong><?php echo rk_eg_e( $tpl['ship_name'] ); ?></strong>, Rücknahme: <?php echo rk_eg_e( $tpl['ret_name'] ); ?>.
+				<?php if ( empty( $tpl['desc_ok'] ) ) : ?><span style="color:#b32d2e"> Zustand Abschnitt nicht gefunden.</span><?php endif; ?>
+			<?php else : ?>
+				<span style="color:#b32d2e">noch keine. Einmal holen, bevor du zu eBay listest.</span>
+			<?php endif; ?>
+			<button class="button" id="rk-tpl">Vorlage aus neuestem eBay Angebot holen</button>
+			<span class="rk-info" id="rk-tpl-msg"></span>
+		</div>
+
+		<p>
+			Hier landen die fertig bearbeiteten Scans. Pro Karte Ziel wählen und den Preis anpassen, Änderungen speichern sofort.
+			Hak die Karten ab, die raus sollen. Mit <strong>Ausgewählte listen</strong> gehen nur die abgehakten Karten in den Shop und auf eBay und werden in den Bestand gebucht.
+			Behalten und Nicht listen kommen nur in den Bestand. Nicht abgehakte Karten bleiben mit Ziel und Preis im Eingang stehen.
+		</p>
+		<p>
+			Alle offenen auf
+			<select id="rk-all"><option value="">wählen</option><?php foreach ( $ziele as $k => $l ) : ?><option value="<?php echo esc_attr( $k ); ?>"><?php echo rk_eg_e( $l ); ?></option><?php endforeach; ?></select>
+			<span class="rk-info">(Behalten Kandidaten bleiben auf Behalten)</span>
+			&nbsp; | &nbsp;
+			<?php if ( $alle ) : ?>
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=rk-kb-eingang' ) ); ?>">nur offene zeigen</a>
+			<?php else : ?>
+				<a href="<?php echo esc_url( admin_url( 'admin.php?page=rk-kb-eingang&alle=1' ) ); ?>">erledigte auch zeigen</a>
+			<?php endif; ?>
+		</p>
+
+		<?php if ( ! $rows ) : ?>
+			<div class="rk-box">Der Eingang ist leer. Lade Scans im Scanner hoch oder schick sie Claude im Chat.</div>
+		<?php else : ?>
+		<table id="rk-eg-t">
+			<thead><tr><th><input type="checkbox" id="rk-chk-all" title="alle offenen auswählen"></th><th></th><th>Lagerplatz</th><th>Karte</th><th>Wert</th><th>Preis €</th><th>Ziel</th><th>Status</th><th></th></tr></thead>
+			<tbody>
+			<?php
+			$last = null;
+			foreach ( $rows as $r ) :
+				$d = json_decode( (string) $r->data, true );
+				if ( $r->batch !== $last ) {
+					$last = $r->batch;
+					echo '<tr class="rk-batch"><td colspan="9">Stapel ' . rk_eg_e( $r->batch ) . '</td></tr>';
+				}
+				$img  = isset( $d['img'][0] ) ? $d['img'][0] : '';
+				$img2 = isset( $d['img'][1] ) ? $d['img'][1] : '';
+				$lp   = $r->sku . ' Platz ' . intval( $r->pos ) . ( $r->qty > 1 ? ' bis ' . ( intval( $r->pos ) + $r->qty - 1 ) : '' );
+				$fertig = 'fertig' === $r->status;
+				?>
+				<tr data-id="<?php echo intval( $r->id ); ?>" class="st-<?php echo esc_attr( $r->status ); ?> z-<?php echo esc_attr( $r->ziel ); ?>">
+					<td><?php if ( ! $fertig ) : ?><input type="checkbox" class="rk-chk"><?php endif; ?></td>
+					<td><?php if ( $img ) : ?><img class="rk-th" loading="lazy" src="<?php echo esc_url( $img ); ?>" data-b="<?php echo esc_url( $img2 ); ?>" alt=""><?php endif; ?></td>
+					<td><?php echo rk_eg_e( $lp ); ?><?php if ( $r->qty > 1 ) : ?><br><small><?php echo intval( $r->qty ); ?> Stück</small><?php endif; ?></td>
+					<td>
+						<input class="rk-ti" data-f="titel" value="<?php echo esc_attr( $r->titel ); ?>" <?php disabled( $fertig ); ?>>
+						<?php if ( ! empty( $d['hinweis'] ) ) : ?><br><small style="color:#b26200"><?php echo rk_eg_e( $d['hinweis'] ); ?></small><?php endif; ?>
+					</td>
+					<td><?php echo isset( $d['wert'] ) ? rk_eg_e( number_format( (float) $d['wert'], 2, ',', '' ) ) . ' €' : ''; ?><?php if ( ! empty( $d['basis'] ) ) : ?><br><small><?php echo rk_eg_e( $d['basis'] ); ?></small><?php endif; ?></td>
+					<td><input class="rk-pr" data-f="preis" type="number" step="0.5" min="0.5" value="<?php echo esc_attr( number_format( (float) $r->preis, 2, '.', '' ) ); ?>" <?php disabled( $fertig ); ?>></td>
+					<td>
+						<select data-f="ziel" <?php disabled( $fertig ); ?>>
+							<?php foreach ( $ziele as $k => $l ) : ?>
+								<option value="<?php echo esc_attr( $k ); ?>" <?php selected( $r->ziel, $k ); ?>><?php echo rk_eg_e( $l ); ?></option>
+							<?php endforeach; ?>
+						</select>
+						<?php if ( ! empty( $d['empf'] ) && 'behalten' === $d['empf'] ) : ?><br><small style="color:#b26200">Tipp: behalten<?php echo ! empty( $d['grund'] ) ? ', ' . rk_eg_e( $d['grund'] ) : ''; ?></small><?php endif; ?>
+					</td>
+					<td class="rk-st"><?php echo rk_eg_e( $r->status ); ?><?php if ( $r->info ) : ?><br><span class="rk-info"><?php echo rk_eg_e( $r->info ); ?></span><?php endif; ?></td>
+					<td><?php if ( ! $fertig ) : ?><a href="#" class="rk-del" title="aus dem Eingang löschen">×</a><?php endif; ?></td>
+				</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+		<div class="rk-box">
+			<strong id="rk-sum"><?php echo intval( array_sum( $cnt ) ); ?> Karten offen</strong>
+			<span class="rk-info"> &nbsp;
+				<?php
+				$p = array();
+				foreach ( $ziele as $k => $l ) {
+					if ( ! empty( $cnt[ $k ] ) ) {
+						$p[] = $l . ': ' . $cnt[ $k ];
+					}
+				}
+				echo rk_eg_e( implode( ', ', $p ) );
+				?>
+				&nbsp; Summe zum Verkauf: <?php echo rk_eg_e( number_format( $sum, 2, ',', '.' ) ); ?> €
+			</span>
+			<p>
+				<button class="button button-primary rk-big" id="rk-go">Ausgewählte listen (<span class="rk-n">0</span>)</button>
+				<button class="button rk-big" id="rk-test" title="Prüft die ausgewählten eBay Angebote bei eBay, ohne etwas zu listen">eBay Test ohne Listen (<span class="rk-n">0</span>)</button>
+				<span id="rk-prog" class="rk-info"></span>
+			</p>
+		</div>
+		<?php endif; ?>
+		<div id="rk-zoom"></div>
+	</div>
+	<script>
+	(function(){
+		var A=<?php echo wp_json_encode( admin_url( 'admin-ajax.php' ) ); ?>, N=<?php echo wp_json_encode( wp_create_nonce( 'rk_eg' ) ); ?>;
+		function post(p){var f=new FormData();f.append('action','rk_eg');f.append('nonce',N);for(var k in p)f.append(k,p[k]);return fetch(A,{method:'POST',body:f,credentials:'same-origin'}).then(function(r){return r.json();});}
+		var T=document.getElementById('rk-eg-t');
+		if(T){
+			T.addEventListener('change',function(e){var el=e.target,f=el.getAttribute('data-f');if(!f)return;var tr=el.closest('tr');
+				post({do:'save',id:tr.dataset.id,f:f,v:el.value}).then(function(){if(f==='ziel'){tr.className=tr.className.replace(/z-\w+/,'z-'+el.value);}tr.classList.remove('st-fehler');el.style.outline='2px solid #00a32a';setTimeout(function(){el.style.outline='';},700);});});
+			T.addEventListener('click',function(e){
+				if(e.target.classList.contains('rk-th')){var z=document.getElementById('rk-zoom');z.innerHTML='<img src="'+e.target.src+'">'+(e.target.dataset.b?'<img src="'+e.target.dataset.b+'">':'');z.style.display='flex';}
+				if(e.target.classList.contains('rk-del')){e.preventDefault();var tr=e.target.closest('tr');post({do:'del',id:tr.dataset.id}).then(function(){tr.remove();});}
+			});
+		}
+		function cnt(){var n=T?T.querySelectorAll('.rk-chk:checked').length:0;document.querySelectorAll('.rk-n').forEach(function(e){e.textContent=n;});}
+		if(T){T.addEventListener('change',function(e){if(e.target.classList.contains('rk-chk'))cnt();});}
+		var ca=document.getElementById('rk-chk-all');if(ca)ca.addEventListener('change',function(){T.querySelectorAll('.rk-chk').forEach(function(c){c.checked=ca.checked;});cnt();});
+		document.getElementById('rk-zoom').addEventListener('click',function(){this.style.display='none';});
+		var all=document.getElementById('rk-all');
+		if(all)all.addEventListener('change',function(){var v=all.value;if(!v||!T)return;var jobs=[];
+			T.querySelectorAll('tr[data-id]').forEach(function(tr){var s=tr.querySelector('select[data-f=ziel]');if(!s||s.disabled)return;if(s.value==='behalten'&&v!=='behalten')return;s.value=v;tr.className=tr.className.replace(/z-\w+/,'z-'+v);jobs.push(post({do:'save',id:tr.dataset.id,f:'ziel',v:v}));});
+			Promise.all(jobs).then(function(){all.value='';});});
+		document.getElementById('rk-tpl').addEventListener('click',function(e){e.preventDefault();var m=document.getElementById('rk-tpl-msg');m.textContent='hole Vorlage ...';
+			post({do:'tpl'}).then(function(r){m.textContent=r.success?('ok, Angebot '+r.data.item+', Versand: '+r.data.ship+(r.data.desc_ok?'':' (Zustand Abschnitt fehlt!)')):('Fehler: '+r.data);if(r.success)setTimeout(function(){location.reload();},1200);});});
+		function run(verify){
+			var rows=[].slice.call(T.querySelectorAll('tr[data-id]')).filter(function(tr){var c=tr.querySelector('.rk-chk');return c&&c.checked&&!tr.classList.contains('st-fertig');});
+			if(!rows.length){document.getElementById('rk-prog').textContent='Bitte zuerst Karten abhaken.';return;}
+			if(verify)rows=rows.filter(function(tr){var v=tr.querySelector('select[data-f=ziel]').value;return v==='ebay'||v==='beide';});
+			var P=document.getElementById('rk-prog'),i=0,ok=0,bad=0;
+			document.getElementById('rk-go').disabled=true;document.getElementById('rk-test').disabled=true;
+			(function next(){
+				if(i>=rows.length){P.textContent=(verify?'Test fertig: ':'Fertig: ')+ok+' ok, '+bad+' Fehler.';document.getElementById('rk-go').disabled=false;document.getElementById('rk-test').disabled=false;return;}
+				var tr=rows[i++];P.textContent=(verify?'teste ':'liste ')+i+' von '+rows.length+' ...';
+				var st=tr.querySelector('.rk-st');st.textContent='läuft ...';
+				post({do:'process',id:tr.dataset.id,verify:verify?1:''}).then(function(r){
+					var s=r.success?r.data.status:'fehler',info=r.success?r.data.info:r.data;
+					st.innerHTML=s+'<br><span class="rk-info"></span>';st.querySelector('.rk-info').textContent=info||'';
+					if(s==='fehler'){bad++;tr.classList.add('st-fehler');}else{ok++;if(s==='fertig'){tr.classList.add('st-fertig');tr.querySelectorAll('input,select').forEach(function(x){x.disabled=true;});var c=tr.querySelector('.rk-chk');if(c){c.checked=false;c.remove();}cnt();}}
+					next();
+				}).catch(function(){bad++;st.textContent='fehler (Verbindung)';next();});
+			})();
+		}
+		var go=document.getElementById('rk-go');if(go)go.addEventListener('click',function(e){e.preventDefault();run(false);});
+		var te=document.getElementById('rk-test');if(te)te.addEventListener('click',function(e){e.preventDefault();run(true);});
+	})();
+	</script>
+	<?php
+}
