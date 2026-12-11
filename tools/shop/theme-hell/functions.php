@@ -3626,7 +3626,7 @@ add_filter( 'the_content', function ( $c ) {
 	$kopf = '<header class="rk-rg2-head"><a class="rk-rg2-back" href="' . esc_url( home_url( '/ratgeber/' ) ) . '">← Ratgeber</a><span class="rk-rg2-tag">' . esc_html( rk_rg_tag( $post->post_name ) ) . '</span>'
 		. '<h1 class="rk-rg2-h1">' . esc_html( get_the_title( $id ) ) . '</h1>'
 		. '<div class="rk-rg2-meta"><img src="' . esc_url( get_theme_file_uri( 'assets/img/marcel.webp' ) ) . '" alt="Marcel Weber" width="36" height="36"><span><b>Marcel Weber</b> · ' . (int) $min . ' Min Lesezeit · Stand ' . esc_html( get_the_modified_date( 'd.m.Y', $id ) ) . '</span></div>'
-		. rk_rg_fig( $stock[0], 'rk-rg2-hero', true ) . '</header>';
+		. rk_rg_hero( $post->post_name, $stock[0] ) . '</header>';
 	$c = preg_replace( '#<div class="rk-rg-kopf">.*?</div></div>#s', $kopf, $c, 1, $n );
 	if ( ! $n ) {
 		$c = $kopf . $c;
@@ -3651,9 +3651,11 @@ add_filter( 'the_content', function ( $c ) {
 		$box = '<nav class="rk-rg2-toc" aria-label="Inhalt"><b>Inhalt</b><ol>' . $li . '</ol></nav>';
 		$c   = preg_replace( '#(<div class="rk-rg-body">.*?</p>)#s', '$1' . $box, $c, 1 );
 		/* zweites Foto vor der mittleren Überschrift */
-		if ( $stock[1] && count( $toc ) >= 4 ) {
-			$mid = $toc[ (int) floor( count( $toc ) / 2 ) ][0];
-			$c   = str_replace( '<h2 id="' . $mid . '"', rk_rg_fig( $stock[1], 'rk-rg2-mid' ) . '<h2 id="' . $mid . '"', $c );
+		{
+			$mid   = $toc[ (int) floor( count( $toc ) / 2 ) ][0];
+			$strip = rk_rg_strip( $post->post_name );
+			$block = $strip ? $strip : ( $stock[1] ? rk_rg_fig( $stock[1], 'rk-rg2-mid' ) : '' );
+			$c     = str_replace( '<h2 id="' . $mid . '"', $block . '<h2 id="' . $mid . '"', $c );
 		}
 	}
 	return $c;
@@ -3674,7 +3676,7 @@ add_action( 'init', function () {
 		foreach ( $kids as $k ) {
 			$st  = rk_rg_stock( $k->post_name );
 			$ex  = has_excerpt( $k ) ? get_the_excerpt( $k ) : wp_strip_all_tags( get_post_field( 'post_content', $k ) );
-			$out .= '<a class="rk-rg2-card" href="' . esc_url( get_permalink( $k ) ) . '"><span class="rk-rg2-card__img">' . wp_get_attachment_image( $st[0], 'medium_large', false, array( 'loading' => 'lazy' ) ) . '</span><span class="rk-rg2-card__b"><span class="rk-rg2-card__m"><span class="rk-rg2-tag">' . esc_html( rk_rg_tag( $k->post_name ) ) . '</span>' . (int) rk_rg_minutes( $k->ID ) . ' Min</span><b>' . esc_html( get_the_title( $k ) ) . '</b><span class="rk-rg2-card__ex">' . esc_html( wp_trim_words( preg_replace( '/\s+/', ' ', $ex ), 24 ) ) . '</span></span></a>';
+			$out .= '<a class="rk-rg2-card" href="' . esc_url( get_permalink( $k ) ) . '"><span class="rk-rg2-card__img">' . wp_get_attachment_image( $st[0], 'medium_large', false, array( 'loading' => 'lazy' ) ) . rk_rg_fan( $k->post_name, 2 ) . '</span><span class="rk-rg2-card__b"><span class="rk-rg2-card__m"><span class="rk-rg2-tag">' . esc_html( rk_rg_tag( $k->post_name ) ) . '</span>' . (int) rk_rg_minutes( $k->ID ) . ' Min</span><b>' . esc_html( get_the_title( $k ) ) . '</b><span class="rk-rg2-card__ex">' . esc_html( wp_trim_words( preg_replace( '/\s+/', ' ', $ex ), 24 ) ) . '</span></span></a>';
 		}
 		return $out . '</div>';
 	} );
@@ -3764,3 +3766,152 @@ add_shortcode( 'rk_footer_ratgeber', function () {
 	}
 	return $o . '<a href="' . esc_url( home_url( '/ratgeber/' ) ) . '"><b>Alle Ratgeber →</b></a>';
 } );
+
+/* Eigene Karten aus dem Sortiment für den Ratgeber (Cache 6 Std.) */
+function rk_rg_own( $slug, $n = 5 ) {
+	$cfg = array(
+		'2026-27-topps-flagship-bundesliga-checkliste' => array( 'fussball', '' ),
+		'2026-topps-flagship-nfl-checkliste'           => array( 'nfl', '' ),
+		'japanische-pokemon-karten-sammeln'            => array( 'pokemon', '' ),
+		'was-ist-eine-rookie-card'                     => array( '', 'RC' ),
+		'nfl-rookie-cards-kaufen'                      => array( 'nfl', 'RC' ),
+		'parallels-refractors-numbered-karten'         => array( '', '/' ),
+		'topps-chrome-vs-panini-prizm'                 => array( '', 'Prizm|Chrome' ),
+	);
+	$c   = $cfg[ $slug ] ?? array( '', '' );
+	$key = 'rk_rg_own3_' . md5( $slug . $n );
+	$ids = get_transient( $key );
+	if ( false === $ids ) {
+		$ids = array();
+		foreach ( array( $c, array( $c[0], '' ), array( '', '' ) ) as $t ) {
+			$args = array( 'posts_per_page' => 80, 'orderby' => 'meta_value_num', 'meta_key' => '_price', 'order' => 'DESC' );
+			if ( $t[0] ) {
+				$args['tax_query'] = array( array( 'taxonomy' => 'product_cat', 'field' => 'slug', 'terms' => $t[0], 'include_children' => true ) );
+			}
+			$found = rk_home_products( $args );
+			if ( $t[1] ) {
+				$words = explode( '|', $t[1] );
+				$found = array_values( array_filter( $found, function ( $id ) use ( $words ) {
+					$ti = get_the_title( $id );
+					foreach ( $words as $w ) {
+						if ( false !== stripos( $ti, $w ) ) {
+							return true;
+						}
+					}
+					return false;
+				} ) );
+			}
+			$found = array_values( array_filter( $found, function ( $id ) {
+				return false === stripos( get_the_title( $id ), 'Raging Bills' );
+			} ) );
+			if ( count( $found ) >= $n ) {
+				$ids = $found;
+				break;
+			}
+		}
+		$pool = array_slice( $ids, 0, $n * 3 );
+		mt_srand( crc32( $slug ) );
+		shuffle( $pool );
+		mt_srand();
+		$ids = array_slice( $pool, 0, $n );
+		set_transient( $key, $ids, 6 * HOUR_IN_SECONDS );
+	}
+	return $ids;
+}
+
+function rk_rg_fan( $slug, $n = 3 ) {
+	$ids = rk_rg_own( $slug, 5 );
+	if ( count( $ids ) < $n ) {
+		return '';
+	}
+	$o = '<span class="rk-rg2-fan rk-rg2-fan--' . (int) $n . '" aria-hidden="true">';
+	foreach ( array_slice( $ids, 0, $n ) as $id ) {
+		$o .= get_the_post_thumbnail( $id, 'medium', array( 'loading' => 'lazy', 'alt' => '' ) );
+	}
+	return $o . '</span>';
+}
+
+function rk_rg_hero( $slug, $att ) {
+	$fig = rk_rg_fig( $att, 'rk-rg2-hero', true );
+	$fan = rk_rg_fan( $slug, 3 );
+	return $fan ? str_replace( '</figure>', $fan . '</figure>', $fig ) : $fig;
+}
+
+function rk_rg_strip( $slug ) {
+	$ids = rk_rg_own( $slug, 5 );
+	if ( count( $ids ) < 4 ) {
+		return '';
+	}
+	$link = home_url( '/shop/' );
+	foreach ( array( 'bundesliga' => 'fussball', 'nfl' => 'nfl', 'pokemon' => 'pokemon' ) as $k => $cat ) {
+		if ( false !== strpos( $slug, $k ) ) {
+			$t = get_term_by( 'slug', $cat, 'product_cat' );
+			if ( $t ) {
+				$link = get_term_link( $t );
+			}
+		}
+	}
+	$o = '<aside class="rk-rg2-strip"><div class="rk-rg2-strip__k"><span>Aus unserem Sortiment</span><a href="' . esc_url( $link ) . '">Alle Karten →</a></div><div class="rk-rg2-strip__g">';
+	foreach ( $ids as $id ) {
+		$p = wc_get_product( $id );
+		if ( ! $p ) {
+			continue;
+		}
+		$name = preg_replace( '/\s+20\d\d\s.*$/', '', $p->get_name() );
+		$o   .= '<a href="' . esc_url( get_permalink( $id ) ) . '">' . get_the_post_thumbnail( $id, 'medium', array( 'loading' => 'lazy', 'alt' => esc_attr( $p->get_name() ) ) ) . '<b>' . esc_html( $name ) . '</b><i>' . esc_html( number_format( (float) $p->get_price(), 2, ',', '.' ) ) . ' €</i></a>';
+	}
+	return $o . '</div><p>Jede Karte echt gescannt, Vorder und Rückseite. Was du siehst, bekommst du.</p></aside>';
+}
+
+add_action( 'wp_head', function () {
+	if ( ! function_exists( 'rk_rg_is_any' ) || ! rk_rg_is_any() ) {
+		return;
+	}
+	echo '<style id="rk-rg3">' . <<<'RKRG3'
+.rk-rg-hub-hero{width:min(1120px,92vw)!important;max-width:none!important;margin-left:auto!important;margin-right:auto!important;border-radius:14px;overflow:hidden;box-sizing:border-box}
+.rk-rg-hub-hero b,.rk-rg-hub-hero h1,.rk-rg-hub-hero h2{color:#fff!important;opacity:1!important}
+.rk-rg-hub-hero p{color:rgba(255,255,255,.9)!important;opacity:1!important}
+.rk-rg-themen{width:min(1120px,92vw)!important;max-width:none!important;margin-left:auto!important;margin-right:auto!important}
+.rk-rg-themen a{border-color:#ddd!important;color:#111!important;border-radius:999px;background:#fff}
+.rk-rg-themen a:hover{border-color:#d40000!important;color:#d40000!important}
+.rk-rg-body ul li{background:transparent!important;border:0!important;border-bottom:1px solid #eee!important;color:#333!important;margin:0!important;box-shadow:none!important}
+.rk-rg-body ul li *{color:inherit}
+.rk-rg-body ul li b,.rk-rg-body ul li strong{color:#111!important}
+.rk-rg-body ul li a{color:#d40000!important}
+.rk-rg-body ol li{color:#333!important;background:transparent!important}
+.rk-rg-body .rk-cl-fakten>*,.rk-rg-body .rk-cl-cta,.rk-rg-body .rk-cl>div:not(.rk-cl-scroll):not(.rk-cl-nav){background:#f5f3ef!important;color:#222!important;border-color:#eee!important}
+.rk-rg-body .rk-cl-fakten *,.rk-rg-body .rk-cl-cta *:not(a),.rk-rg-body .rk-cl-count,.rk-rg-body .rk-cl b{color:#111!important}
+.rk-rg-body input{background:#fff!important;color:#111!important;border:1px solid #ddd!important;border-radius:8px}
+.rk-rg-body .rk-cl-nav{display:flex;flex-wrap:wrap;gap:8px;background:transparent!important}
+.rk-rg-body .rk-cl-nav a{background:#f5f3ef!important;color:#111!important;border:0!important;border-radius:999px;padding:7px 12px!important;text-decoration:none!important;font-size:14px}
+.rk-rg-body .rk-cl-nav a:hover{background:#d40000!important;color:#fff!important}
+.rk-rg-body .rk-cl-shop a{color:#d40000!important;font-weight:700}
+.rk-rg-body .rk-cl-cta a,.rk-rg-btn{background:#d40000!important;color:#fff!important}
+.rk-rg2-hero{position:relative}
+.rk-rg2-fan{position:absolute;right:4%;bottom:9%;display:flex;pointer-events:none}
+.rk-rg2-fan img{width:clamp(70px,11vw,140px)!important;height:auto!important;aspect-ratio:auto!important;object-fit:contain!important;border-radius:6px!important;box-shadow:0 12px 28px rgba(0,0,0,.45);background:#fff}
+.rk-rg2-fan img+img{margin-left:-26px}
+.rk-rg2-fan img:nth-child(1){transform:rotate(-9deg) translateY(10px)}
+.rk-rg2-fan img:nth-child(2){transform:translateY(-6px);position:relative;z-index:2}
+.rk-rg2-fan img:nth-child(3){transform:rotate(9deg) translateY(10px)}
+.rk-rg2-card__img{position:relative;display:block}
+.rk-rg2-fan--2{right:12px;bottom:10px}
+.rk-rg2-fan--2 img{width:60px!important;box-shadow:0 8px 18px rgba(0,0,0,.45)}
+.rk-rg2-fan--2 img+img{margin-left:-14px}
+.rk-rg2-fan--2 img:nth-child(1){transform:rotate(-8deg)}
+.rk-rg2-fan--2 img:nth-child(2){transform:rotate(7deg) translateY(-4px)}
+.rk-rg2-strip{background:#f5f3ef;border-radius:14px;padding:20px 22px;margin:34px 0 10px}
+.rk-rg2-strip__k{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:14px}
+.rk-rg2-strip__k span{font:500 22px/1.1 Oswald,sans-serif;color:#111}
+.rk-rg2-strip__k a{color:#d40000!important;font-weight:700;font-size:14px;text-decoration:none!important}
+.rk-rg2-strip__g{display:grid;grid-template-columns:repeat(5,1fr);gap:12px}
+.rk-rg2-strip__g a{display:flex;flex-direction:column;gap:6px;text-decoration:none!important;background:#fff;border-radius:10px;padding:8px;border:1px solid #eee;transition:border-color .15s,transform .15s}
+.rk-rg2-strip__g a:hover{border-color:#d40000;transform:translateY(-2px)}
+.rk-rg2-strip__g img{width:100%!important;height:auto!important;aspect-ratio:5/7;object-fit:contain;border-radius:4px}
+.rk-rg2-strip__g b{font-size:12px!important;line-height:1.3;color:#222!important;font-weight:500;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.rk-rg2-strip__g i{font-style:normal;color:#d40000!important;font-weight:700;font-size:14px}
+.rk-rg2-strip p{margin:12px 0 0!important;font-size:13px!important;color:#666!important}
+@media(max-width:700px){.rk-rg2-strip__g{grid-template-columns:repeat(3,1fr)}.rk-rg2-strip__g a:nth-child(n+4){display:none}}
+RKRG3
+	. '</style>'; // phpcs:ignore
+}, 1020 );
