@@ -3826,7 +3826,7 @@ function rk_rg_fan( $slug, $n = 3 ) {
 	}
 	$o = '<span class="rk-rg2-fan rk-rg2-fan--' . (int) $n . '" aria-hidden="true">';
 	foreach ( array_slice( $ids, 0, $n ) as $id ) {
-		$o .= get_the_post_thumbnail( $id, 'medium', array( 'loading' => 'lazy', 'alt' => '' ) );
+		$o .= get_the_post_thumbnail( $id, 'medium', array( 'loading' => 2 === $n ? 'lazy' : 'eager', 'alt' => '', 'sizes' => '140px' ) );
 	}
 	return $o . '</span>';
 }
@@ -3858,7 +3858,7 @@ function rk_rg_strip( $slug ) {
 			continue;
 		}
 		$name = preg_replace( '/\s+20\d\d\s.*$/', '', $p->get_name() );
-		$o   .= '<a href="' . esc_url( get_permalink( $id ) ) . '">' . get_the_post_thumbnail( $id, 'medium', array( 'loading' => 'lazy', 'alt' => esc_attr( $p->get_name() ) ) ) . '<b>' . esc_html( $name ) . '</b><i>' . esc_html( number_format( (float) $p->get_price(), 2, ',', '.' ) ) . ' €</i></a>';
+		$o   .= '<a href="' . esc_url( get_permalink( $id ) ) . '">' . get_the_post_thumbnail( $id, 'medium', array( 'loading' => 'lazy', 'sizes' => '180px', 'alt' => esc_attr( $p->get_name() ) ) ) . '<b>' . esc_html( $name ) . '</b><i>' . esc_html( number_format( (float) $p->get_price(), 2, ',', '.' ) ) . ' €</i></a>';
 	}
 	return $o . '</div><p>Jede Karte echt gescannt, Vorder und Rückseite. Was du siehst, bekommst du.</p></aside>';
 }
@@ -3888,7 +3888,8 @@ add_action( 'wp_head', function () {
 .rk-rg-body .rk-cl-shop a{color:#d40000!important;font-weight:700}
 .rk-rg-body .rk-cl-cta a,.rk-rg-btn{background:#d40000!important;color:#fff!important}
 .rk-rg2-hero{position:relative}
-.rk-rg2-fan{position:absolute;right:4%;bottom:9%;display:flex;pointer-events:none}
+.rk-rg2-fan{position:absolute;right:4%;bottom:9%;display:flex;align-items:flex-end;pointer-events:none}
+.rk-rg2-fan img,.rk-rg2-strip__g img{contain-intrinsic-size:none!important}
 .rk-rg2-fan img{width:clamp(70px,11vw,140px)!important;height:auto!important;aspect-ratio:auto!important;object-fit:contain!important;border-radius:6px!important;box-shadow:0 12px 28px rgba(0,0,0,.45);background:#fff}
 .rk-rg2-fan img+img{margin-left:-26px}
 .rk-rg2-fan img:nth-child(1){transform:rotate(-9deg) translateY(10px)}
