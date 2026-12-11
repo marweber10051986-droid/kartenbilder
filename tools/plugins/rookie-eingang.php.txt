@@ -1296,6 +1296,7 @@ add_action( 'wp_head', function () {
 .rk-kt-seo{margin-top:48px;border-top:1px solid #c6c6c6;padding-top:16px;font-size:15px}
 .rk-kt-seo summary{cursor:pointer;font-weight:600}
 .rk-kt-intro{margin:0}
+.wp-block-column>.rk-cat-intro{display:none!important}
 .rk-pv,.rk-trust,.rk-dl,.rk-cb,.rk-rel__img,.woocommerce-product-attributes-item__label{background:#f4f4f4!important;border-color:#e0e0e0!important}
 .rk-pv,.rk-pv *,.rk-trust,.rk-trust *,.rk-dl,.rk-dl *,.rk-cb,.rk-cb *,.rk-product-desc,.rk-product-desc p,.rk-product-desc li,.rk-pv__row,.rk-rel__n,.rk-rel__head,.rk-more a,details.rk-acd__item summary{color:#222!important}
 .rk-pv strong,.rk-pv b,.rk-cb strong,.rk-cb b,.rk-dl strong{color:#d40000!important}
