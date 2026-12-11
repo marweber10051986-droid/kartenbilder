@@ -3062,7 +3062,7 @@ function rk_home_card( $id, $badge = '' ) {
 	if ( ! $p ) {
 		return '';
 	}
-	$img   = get_the_post_thumbnail( $id, 'woocommerce_thumbnail', array( 'loading' => 'lazy', 'decoding' => 'async', 'class' => 'rk-h-card__img', 'alt' => esc_attr( $p->get_name() ) ) );
+	$img   = get_the_post_thumbnail( $id, 'medium', array( 'loading' => 'lazy', 'decoding' => 'async', 'class' => 'rk-h-card__img', 'alt' => esc_attr( $p->get_name() ) ) );
 	$price = $p->get_price_html();
 	if ( ! $badge && $p->is_on_sale() && $p->get_regular_price() > 0 ) {
 		$badge = '−' . round( 100 - ( (float) $p->get_sale_price() / (float) $p->get_regular_price() * 100 ) ) . ' %';
@@ -3088,11 +3088,12 @@ function rk_home_row( $title, $ids, $link, $link_txt, $sub = '' ) {
 
 /* Echte eBay Bewertungen, einmal am Tag geholt (GetFeedback über den eBay Abgleich Token) */
 function rk_home_feedback() {
-	$c = get_transient( 'rk_home_fb' );
+	$c = get_transient( 'rk_home_fb2' );
 	if ( false !== $c ) {
 		return $c;
 	}
-	$out = array( 'score' => 0, 'items' => array() );
+	$out  = array( 'score' => 0, 'items' => array() );
+	$seen = array();
 	if ( function_exists( 'rk_eg_trading' ) ) {
 		$x = rk_eg_trading( 'GetFeedback', '<FeedbackType>FeedbackReceivedAsSeller</FeedbackType><DetailLevel>ReturnAll</DetailLevel><Pagination><EntriesPerPage>40</EntriesPerPage><PageNumber>1</PageNumber></Pagination>' );
 		if ( ! is_wp_error( $x ) && isset( $x->Ack ) && in_array( (string) $x->Ack, array( 'Success', 'Warning' ), true ) ) {
@@ -3100,9 +3101,11 @@ function rk_home_feedback() {
 			if ( isset( $x->FeedbackDetailArray->FeedbackDetail ) ) {
 				foreach ( $x->FeedbackDetailArray->FeedbackDetail as $f ) {
 					$txt = trim( (string) $f->CommentText );
-					if ( 'Positive' !== (string) $f->CommentType || mb_strlen( $txt ) < 18 ) {
+					$key = mb_strtolower( preg_replace( '/\W+/u', '', $txt ) );
+					if ( 'Positive' !== (string) $f->CommentType || mb_strlen( $txt ) < 18 || isset( $seen[ $key ] ) ) {
 						continue;
 					}
+					$seen[ $key ] = 1;
 					$u = (string) $f->CommentingUser;
 					$u = mb_strlen( $u ) > 2 ? mb_substr( $u, 0, 1 ) . '***' . mb_substr( $u, -1 ) : '***';
 					$out['items'][] = array( 'txt' => $txt, 'user' => $u, 'date' => substr( (string) $f->CommentTime, 0, 10 ), 'item' => (string) $f->ItemTitle );
@@ -3113,7 +3116,7 @@ function rk_home_feedback() {
 			}
 		}
 	}
-	set_transient( 'rk_home_fb', $out, $out['items'] ? DAY_IN_SECONDS : HOUR_IN_SECONDS );
+	set_transient( 'rk_home_fb2', $out, $out['items'] ? DAY_IN_SECONDS : HOUR_IN_SECONDS );
 	return $out;
 }
 
@@ -3136,7 +3139,7 @@ add_shortcode( 'rk_home', function () {
 		return '';
 	}
 	$nl = shortcode_exists( 'rookie_newsletter' ) ? do_shortcode( '[rookie_newsletter]' ) : '';
-	$cache = get_transient( 'rk_home_html_v2' );
+	$cache = get_transient( 'rk_home_html_v3' );
 	if ( false !== $cache ) {
 		return str_replace( '%%RK_NL%%', $nl, $cache );
 	}
@@ -3286,7 +3289,7 @@ add_shortcode( 'rk_home', function () {
 
 	$o .= '</div><script>document.querySelectorAll(".rk-h-sec").forEach(function(s){var t=s.querySelector(".rk-h-track");if(!t)return;s.querySelectorAll(".rk-h-arrow").forEach(function(b){b.addEventListener("click",function(){t.scrollBy({left:(+b.dataset.dir)*t.clientWidth*0.85,behavior:"smooth"});});});});</script>';
 
-	set_transient( 'rk_home_html_v2', $o, 30 * MINUTE_IN_SECONDS );
+	set_transient( 'rk_home_html_v3', $o, 30 * MINUTE_IN_SECONDS );
 	return str_replace( '%%RK_NL%%', $nl, $o );
 } );
 
@@ -3303,8 +3306,8 @@ add_action( 'wp_head', function () {
 .rk-h-h1{font-size:clamp(36px,5vw,62px);line-height:1.02;text-transform:uppercase}
 .rk-h-h2{font-size:clamp(24px,2.6vw,34px);line-height:1.1}
 .rk-h-h2--light{color:#fff}
-.rk-h-kick{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--h-red);font-weight:700;margin:0 0 10px}
-.rk-h-kick--light{color:#ff6b6b}
+.rk-h-kick{font-size:12px!important;letter-spacing:.14em;text-transform:uppercase;color:var(--h-red)!important;font-weight:700;margin:0 0 10px!important}
+.rk-h-kick--light{color:#ff6b6b!important}
 .rk-h-sub{margin:6px 0 0;color:var(--h-mute);font-size:15px}
 .rk-h-center{text-align:center}
 .rk-h-btns{display:flex;gap:12px;flex-wrap:wrap;margin:26px 0 0}
@@ -3338,7 +3341,7 @@ a.rk-h-deal:hover{transform:translateY(-3px);box-shadow:0 12px 28px rgba(0,0,0,.
 .rk-h-deal__big{font-family:Oswald,sans-serif;font-size:54px;line-height:1;margin:10px 0 10px!important}
 .rk-h-deal__s{font-size:13px;color:var(--h-mute);line-height:1.45}
 .rk-h-deal--main{background:#fff;border:2px solid var(--h-ink)}
-.rk-h-deal--dark{background:var(--h-ink);color:#fff}
+.rk-h-deal--dark{background:var(--h-ink);color:#fff}.rk-h-deal--dark .rk-h-deal__h{color:#fff!important}
 .rk-h-deal--dark .rk-h-deal__s{color:#bbb}
 .rk-h-steps{list-style:none;padding:0;margin:0 0 12px;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
 .rk-h-steps li{background:var(--h-soft);border-radius:8px;padding:12px 8px;text-align:center}
@@ -3365,12 +3368,12 @@ a.rk-h-deal:hover{transform:translateY(-3px);box-shadow:0 12px 28px rgba(0,0,0,.
 .rk-h-card__p ins{text-decoration:none}
 /* Ligen */
 .rk-h-ligen__grid{display:grid;grid-template-columns:repeat(5,1fr);gap:16px;margin-top:22px}
-.rk-h-liga{position:relative;display:flex;flex-direction:column;border-radius:12px;overflow:hidden;background:var(--h-ink);color:#fff!important;text-decoration:none!important;aspect-ratio:3/4}
-.rk-h-liga__img{flex:1;display:flex;align-items:center;justify-content:center;padding:18px;background:radial-gradient(circle at 50% 35%,#3a3a3a,#111 70%)}
-.rk-h-liga__img img{max-height:100%;width:auto;max-width:80%;object-fit:contain;transform:rotate(-4deg);transition:transform .3s;filter:drop-shadow(0 10px 18px rgba(0,0,0,.5))}
-.rk-h-liga:hover .rk-h-liga__img img{transform:rotate(0) scale(1.06)}
+.rk-h-liga{position:relative;display:grid;grid-template-rows:1fr auto;border-radius:12px;overflow:hidden;background:var(--h-ink);color:#fff!important;text-decoration:none!important;aspect-ratio:3/4}
+.rk-h-liga__img{position:relative;min-height:0;background:radial-gradient(circle at 50% 35%,#3a3a3a,#111 70%)}
+.rk-h-liga__img img{position:absolute;left:50%;top:50%;height:82%!important;width:auto!important;max-width:86%;object-fit:contain;transform:translate(-50%,-50%) rotate(-4deg);transition:transform .3s;filter:drop-shadow(0 10px 18px rgba(0,0,0,.5))}
+.rk-h-liga:hover .rk-h-liga__img img{transform:translate(-50%,-50%) rotate(0) scale(1.06)}
 .rk-h-liga__txt{padding:14px 16px;border-top:3px solid var(--h-red)}
-.rk-h-liga__txt b{display:block;font-family:Oswald,sans-serif;font-size:24px;font-weight:500;line-height:1}
+.rk-h-liga__txt b{display:block;font-family:Oswald,sans-serif;font-size:24px;font-weight:500;line-height:1;color:#fff}
 .rk-h-liga__txt span{font-size:12px;color:#bbb}
 /* Warum */
 .rk-h-dark{background:#1a0d0d;background:linear-gradient(135deg,#140808,#2a0b0b);color:#fff;padding:80px 0;margin-top:80px}
@@ -3408,6 +3411,15 @@ a.rk-h-deal:hover{transform:translateY(-3px);box-shadow:0 12px 28px rgba(0,0,0,.
 .rk-h-nl{background:#fbeeee;padding:64px 0;margin-top:80px}
 .rk-h-nl__in{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}
 .rk-h-nl p{color:#444}
+.rk-h-nl .rk-nl__label{display:none}
+.rk-h-nl .rk-nl__row{display:flex;gap:0;margin:0 0 12px;border:2px solid var(--h-ink);border-radius:8px;overflow:hidden;background:#fff}
+.rk-h-nl .rk-nl__email{flex:1;border:0!important;padding:15px 16px!important;font:15px Roboto,sans-serif!important;background:#fff!important;color:var(--h-ink)!important;outline:none;min-width:0}
+.rk-h-nl .rk-nl__btn{border:0!important;background:var(--h-red)!important;color:#fff!important;padding:0 22px!important;font:700 14px Roboto,sans-serif!important;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;border-radius:0!important}
+.rk-h-nl .rk-nl__btn:hover{background:#a80000!important}
+.rk-h-nl .rk-nl__hp{position:absolute!important;left:-9999px!important;width:1px;height:1px;opacity:0}
+.rk-h-nl .rk-nl__consent{display:flex;gap:8px;align-items:flex-start;font-size:12px;line-height:1.5;color:#555}
+.rk-h-nl .rk-nl__consent input{margin-top:2px;accent-color:var(--h-red)}
+.rk-h-nl .rk-nl__consent a{color:inherit}
 /* FAQ */
 .rk-h-faq__in{display:grid;grid-template-columns:1fr 1.6fr;gap:50px;align-items:start}
 .rk-h-faq__in>div>p{color:var(--h-mute);font-size:14px}
