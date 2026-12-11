@@ -2968,3 +2968,14 @@ section.rk-rel .rk-rel__list li{scroll-snap-align:start}
 RK_PDP
 	. '</style>'; // phpcs:ignore
 }, 1000 );
+
+/* Warenkorb Button in Kartenrastern (11.12.2026): weiß mit rotem Rand, Schrift und Wagen rot,
+ * eckig mit leicht runden Ecken, bündig mit dem Titel; beim Drüberfahren rot gefüllt. */
+add_action( 'wp_head', function () {
+	echo '<style id="rk-kt-btn">'
+		. '.rk-kt-buy{justify-content:space-between!important;padding:0!important;margin-left:0!important;margin-right:0!important}'
+		. '.rk-kt-buy .wp-block-woocommerce-product-button{margin:0!important;padding:0!important}'
+		. '.rk-kt-buy .wp-block-button__link,.rk-kt-buy .wc-block-components-product-button__button{background:#fff!important;color:#d40000!important;border:2px solid #d40000!important;border-radius:6px!important;box-shadow:none!important;font-weight:700!important;margin:0!important;box-sizing:border-box;transition:background .15s,color .15s}'
+		. '.rk-kt-buy .wp-block-button__link:hover,.rk-kt-buy .wc-block-components-product-button__button:hover,.rk-kt-buy .wp-block-button__link:focus-visible,.rk-kt-buy .wc-block-components-product-button__button:focus-visible{background:#d40000!important;color:#fff!important;border-color:#d40000!important}'
+		. '</style>'; // phpcs:ignore
+}, 1001 );
