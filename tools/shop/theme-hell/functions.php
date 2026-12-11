@@ -3139,7 +3139,7 @@ add_shortcode( 'rk_home', function () {
 		return '';
 	}
 	$nl = shortcode_exists( 'rookie_newsletter' ) ? do_shortcode( '[rookie_newsletter]' ) : '';
-	$cache = get_transient( 'rk_home_html_v4' );
+	$cache = get_transient( 'rk_home_html_v5' );
 	if ( false !== $cache ) {
 		return str_replace( '%%RK_NL%%', $nl, $cache );
 	}
@@ -3245,25 +3245,6 @@ add_shortcode( 'rk_home', function () {
 		. '<p>Jede Karte wird einzeln gescannt und mit Vorder und Rückseite gezeigt, damit du den Zustand selbst beurteilen kannst. Bezahlt wird sicher über PayPal, verschickt wird schnell und gut geschützt.</p>'
 		. '</div></div></section>';
 
-	/* Ratgeber */
-	if ( function_exists( 'rk_rg_children' ) ) {
-		$kids = rk_rg_children();
-		usort( $kids, function ( $a, $b ) {
-			return strtotime( $b->post_date ) <=> strtotime( $a->post_date );
-		} );
-		$rg = '';
-		foreach ( array_slice( $kids, 0, 6 ) as $k ) {
-			$ex = has_excerpt( $k ) ? get_the_excerpt( $k ) : wp_strip_all_tags( get_post_field( 'post_content', $k ) );
-			$ex = wp_trim_words( preg_replace( '/\s+/', ' ', $ex ), 22 );
-			$tag = function_exists( 'rk_rg_tag' ) ? rk_rg_tag( $k->post_name ) : 'Ratgeber';
-			$min = function_exists( 'rk_rg_minutes' ) ? rk_rg_minutes( $k->ID ) : 3;
-			$rg .= '<a class="rk-h-post" href="' . esc_url( get_permalink( $k ) ) . '"><span class="rk-h-post__meta"><span class="rk-h-post__tag">' . esc_html( $tag ) . '</span>' . (int) $min . ' Min Lesezeit</span><b>' . esc_html( get_the_title( $k ) ) . '</b><span class="rk-h-post__ex">' . esc_html( $ex ) . '</span><span class="rk-h-post__go">Weiterlesen →</span></a>';
-		}
-		if ( $rg ) {
-			$o .= '<section class="rk-h-sec rk-h-rg"><div class="rk-h-wrap"><div class="rk-h-row__head"><div><p class="rk-h-kick">Ratgeber</p><h2 class="rk-h-h2">Wissen für Sammler</h2><p class="rk-h-sub">Kurz erklärt: Rookie Cards, Parallels, Zustand, Graden und Checklisten.</p></div><div class="rk-h-row__nav"><a class="rk-h-more" href="' . esc_url( home_url( '/ratgeber/' ) ) . '">Alle Ratgeber</a></div></div><div class="rk-h-posts">' . $rg . '</div></div></section>';
-		}
-	}
-
 	/* Newsletter */
 	if ( shortcode_exists( 'rookie_newsletter' ) ) {
 		$o .= '<section class="rk-h-nl" id="newsletter"><div class="rk-h-wrap rk-h-nl__in"><div><p class="rk-h-kick">Newsletter</p><h2 class="rk-h-h2">15 % auf deine erste Bestellung</h2><p>Neue Karten, Angebote und Ratgeber direkt ins Postfach. Abmelden geht jederzeit.</p></div><div>%%RK_NL%%</div></div></section>';
@@ -3298,7 +3279,7 @@ add_shortcode( 'rk_home', function () {
 
 	$o .= '</div><script>document.querySelectorAll(".rk-h-sec").forEach(function(s){var t=s.querySelector(".rk-h-track");if(!t)return;s.querySelectorAll(".rk-h-arrow").forEach(function(b){b.addEventListener("click",function(){t.scrollBy({left:(+b.dataset.dir)*t.clientWidth*0.85,behavior:"smooth"});});});});</script>';
 
-	set_transient( 'rk_home_html_v4', $o, 30 * MINUTE_IN_SECONDS );
+	set_transient( 'rk_home_html_v5', $o, 30 * MINUTE_IN_SECONDS );
 	return str_replace( '%%RK_NL%%', $nl, $o );
 } );
 
@@ -3599,3 +3580,187 @@ add_action( 'wp_footer', function () {
 	echo '<style id="rk-incart">.rk-kt-buy .rk-in-cart{background:#d40000!important;color:#fff!important;border-color:#d40000!important}.rk-kt-buy .rk-in-cart::before{-webkit-mask-image:none!important;mask-image:none!important;background:none!important;content:"✓"!important;width:auto!important;flex:none!important;font-weight:800}</style>'
 		. '<script>(function(){function mark(){document.querySelectorAll(".rk-kt-buy .wc-block-components-product-button__button").forEach(function(b){b.classList.toggle("rk-in-cart",/im Warenkorb/i.test(b.textContent));});}mark();new MutationObserver(mark).observe(document.body,{subtree:true,childList:true,characterData:true});})();</script>'; // phpcs:ignore
 }, 50 );
+
+/* ------------------------------------------------------------------
+ * Ratgeber neu (11.12.2026): hell und übersichtlich, Stock Fotos
+ * (Unsplash, Fotograf in der Bildunterschrift), Inhaltsverzeichnis,
+ * Lesezeit, ein zweites Foto in der Mitte. Übersicht als Karten.
+ * ------------------------------------------------------------------ */
+function rk_rg_stock( $slug ) {
+	$m = array(
+		'2026-27-topps-flagship-bundesliga-checkliste' => array( 10217, 10219 ),
+		'sammelkarten-wert-herausfinden'               => array( 10223, 10225 ),
+		'2026-topps-flagship-nfl-checkliste'           => array( 10221, 10217 ),
+		'japanische-pokemon-karten-sammeln'            => array( 10222, 10224 ),
+		'was-ist-eine-rookie-card'                     => array( 10220, 10219 ),
+		'parallels-refractors-numbered-karten'         => array( 10226, 10228 ),
+		'karten-graden-lassen-psa-bgs-sgc'             => array( 10225, 10226 ),
+		'sammelkarten-richtig-lagern'                  => array( 10227, 10219 ),
+		'kartenzustand-near-mint-bis-played'           => array( 10228, 10225 ),
+		'topps-chrome-vs-panini-prizm'                 => array( 10218, 10221 ),
+		'nfl-rookie-cards-kaufen'                      => array( 10219, 10220 ),
+		'ratgeber'                                     => array( 10224, 0 ),
+	);
+	return $m[ $slug ] ?? array( 10217, 0 );
+}
+
+function rk_rg_fig( $att, $cls, $eager = false ) {
+	if ( ! $att || ! wp_attachment_is_image( $att ) ) {
+		return '';
+	}
+	$img = wp_get_attachment_image( $att, 'large', false, array( 'loading' => $eager ? 'eager' : 'lazy', 'fetchpriority' => $eager ? 'high' : 'auto', 'sizes' => '(max-width: 900px) 100vw, 900px' ) );
+	$cap = wp_get_attachment_caption( $att );
+	return '<figure class="' . esc_attr( $cls ) . '">' . $img . ( $cap ? '<figcaption>' . esc_html( $cap ) . '</figcaption>' : '' ) . '</figure>';
+}
+
+add_filter( 'the_content', function ( $c ) {
+	$id = get_the_ID();
+	if ( is_admin() || ! is_page() || get_queried_object_id() !== $id || ! function_exists( 'rk_rg_is_article' ) || ! rk_rg_is_article( $id ) || false === strpos( $c, 'rk-rg-body' ) ) {
+		return $c;
+	}
+	$post  = get_post( $id );
+	$stock = rk_rg_stock( $post->post_name );
+	$min   = rk_rg_minutes( $id );
+
+	/* Kopf: Thema, Titel, Autor, Lesezeit, Foto */
+	$kopf = '<header class="rk-rg2-head"><a class="rk-rg2-back" href="' . esc_url( home_url( '/ratgeber/' ) ) . '">← Ratgeber</a><span class="rk-rg2-tag">' . esc_html( rk_rg_tag( $post->post_name ) ) . '</span>'
+		. '<h1 class="rk-rg2-h1">' . esc_html( get_the_title( $id ) ) . '</h1>'
+		. '<div class="rk-rg2-meta"><img src="' . esc_url( get_theme_file_uri( 'assets/img/marcel.webp' ) ) . '" alt="Marcel Weber" width="36" height="36"><span><b>Marcel Weber</b> · ' . (int) $min . ' Min Lesezeit · Stand ' . esc_html( get_the_modified_date( 'd.m.Y', $id ) ) . '</span></div>'
+		. rk_rg_fig( $stock[0], 'rk-rg2-hero', true ) . '</header>';
+	$c = preg_replace( '#<div class="rk-rg-kopf">.*?</div></div>#s', $kopf, $c, 1, $n );
+	if ( ! $n ) {
+		$c = $kopf . $c;
+	}
+
+	/* Inhaltsverzeichnis aus den Zwischenüberschriften, Anker setzen */
+	$toc = array();
+	$c   = preg_replace_callback( '#<h2([^>]*)>(.*?)</h2>#s', function ( $m ) use ( &$toc ) {
+		if ( false !== strpos( $m[1], 'rk-rg-weiter' ) ) {
+			return $m[0];
+		}
+		$t     = wp_strip_all_tags( $m[2] );
+		$a     = 'k-' . sanitize_title( $t );
+		$toc[] = array( $a, $t );
+		return '<h2 id="' . esc_attr( $a ) . '"' . $m[1] . '>' . $m[2] . '</h2>';
+	}, $c );
+	if ( count( $toc ) >= 3 ) {
+		$li = '';
+		foreach ( $toc as $i => $x ) {
+			$li .= '<li><a href="#' . esc_attr( $x[0] ) . '"><i>' . ( $i + 1 ) . '</i>' . esc_html( $x[1] ) . '</a></li>';
+		}
+		$box = '<nav class="rk-rg2-toc" aria-label="Inhalt"><b>Inhalt</b><ol>' . $li . '</ol></nav>';
+		$c   = preg_replace( '#(<div class="rk-rg-body">.*?</p>)#s', '$1' . $box, $c, 1 );
+		/* zweites Foto vor der mittleren Überschrift */
+		if ( $stock[1] && count( $toc ) >= 4 ) {
+			$mid = $toc[ (int) floor( count( $toc ) / 2 ) ][0];
+			$c   = str_replace( '<h2 id="' . $mid . '"', rk_rg_fig( $stock[1], 'rk-rg2-mid' ) . '<h2 id="' . $mid . '"', $c );
+		}
+	}
+	return $c;
+}, 30 );
+
+/* Übersicht /ratgeber/: Karten mit Foto, Thema, Lesezeit und Kurztext */
+add_action( 'init', function () {
+	remove_shortcode( 'rk_ratgeber_grid' );
+	add_shortcode( 'rk_ratgeber_grid', function () {
+		$kids = function_exists( 'rk_rg_children' ) ? rk_rg_children() : array();
+		if ( ! $kids ) {
+			return '';
+		}
+		usort( $kids, function ( $x, $y ) {
+			return strtotime( $y->post_date ) <=> strtotime( $x->post_date );
+		} );
+		$out = '<div class="rk-rg2-grid">';
+		foreach ( $kids as $k ) {
+			$st  = rk_rg_stock( $k->post_name );
+			$ex  = has_excerpt( $k ) ? get_the_excerpt( $k ) : wp_strip_all_tags( get_post_field( 'post_content', $k ) );
+			$out .= '<a class="rk-rg2-card" href="' . esc_url( get_permalink( $k ) ) . '"><span class="rk-rg2-card__img">' . wp_get_attachment_image( $st[0], 'medium_large', false, array( 'loading' => 'lazy' ) ) . '</span><span class="rk-rg2-card__b"><span class="rk-rg2-card__m"><span class="rk-rg2-tag">' . esc_html( rk_rg_tag( $k->post_name ) ) . '</span>' . (int) rk_rg_minutes( $k->ID ) . ' Min</span><b>' . esc_html( get_the_title( $k ) ) . '</b><span class="rk-rg2-card__ex">' . esc_html( wp_trim_words( preg_replace( '/\s+/', ' ', $ex ), 24 ) ) . '</span></span></a>';
+		}
+		return $out . '</div>';
+	} );
+}, 20 );
+
+add_action( 'wp_head', function () {
+	if ( ! function_exists( 'rk_rg_is_any' ) || ! rk_rg_is_any() ) {
+		return;
+	}
+	echo '<style id="rk-rg2">' . <<<'RKRG'
+body main>.wp-block-group:first-child:has(.wp-block-post-featured-image){display:none!important}
+.rk-rg-cover,.wp-block-post-featured-image{display:none!important}
+.rk-rg2-head,.rk-rg-body,.rk-rg-fuss,.rk-rg2-grid{font-family:Roboto,system-ui,sans-serif;color:#1a1a1a}
+.rk-rg2-head{max-width:860px;margin:30px auto 10px}
+.rk-rg2-back{font-size:13px;font-weight:700;color:#d40000!important;text-decoration:none!important;margin-right:14px}
+.rk-rg2-tag{display:inline-block;background:#fbeeee;color:#d40000;font:700 11px/1 Roboto,sans-serif;letter-spacing:.08em;text-transform:uppercase;padding:6px 10px;border-radius:999px}
+.rk-rg2-h1{font-family:Oswald,sans-serif!important;font-weight:500!important;font-size:clamp(30px,4.2vw,48px)!important;line-height:1.08!important;margin:16px 0 14px!important;color:#111!important;text-transform:none!important}
+.rk-rg2-meta{display:flex;align-items:center;gap:10px;font-size:13px;color:#666}
+.rk-rg2-meta img{width:36px;height:36px;border-radius:50%;object-fit:cover}
+.rk-rg2-meta b{color:#111}
+.rk-rg2-hero,.rk-rg2-mid{margin:24px 0 8px!important}
+.rk-rg2-hero img,.rk-rg2-mid img{width:100%;height:auto;aspect-ratio:16/8;object-fit:cover;border-radius:14px;display:block}
+.rk-rg2-mid img{aspect-ratio:16/7}
+.rk-rg2-hero figcaption,.rk-rg2-mid figcaption{font-size:11px;color:#999;margin-top:6px;text-align:right}
+.rk-rg-body{max-width:740px!important;margin:0 auto!important;font-size:17px;line-height:1.75}
+.rk-rg-body .rk-rg-lead{font-size:19px!important;line-height:1.6;color:#222;border-left:4px solid #d40000!important;padding:4px 0 4px 18px!important;margin:24px 0 26px!important;opacity:1!important}
+.rk-rg-body h2{font-family:Oswald,sans-serif!important;font-weight:500!important;font-size:clamp(23px,2.6vw,30px)!important;line-height:1.2!important;color:#111!important;margin:44px 0 12px!important;padding:0!important;text-transform:none!important;scroll-margin-top:90px}
+.rk-rg-body h2::before,.rk-rg-body h2::after{display:none!important;content:none!important}
+.rk-rg-body h3{font-size:19px!important;margin:28px 0 8px!important;color:#111!important}
+.rk-rg-body p,.rk-rg-body li{color:#333!important}
+.rk-rg-body a{color:#d40000}
+.rk-rg-body ul{list-style:none;padding:0;margin:14px 0 20px}
+.rk-rg-body ul li{position:relative;padding:8px 0 8px 30px;border-bottom:1px solid #eee}
+.rk-rg-body ul li::before{content:"✓";position:absolute;left:4px;top:8px;color:#d40000;font-weight:800}
+.rk-rg-body .rk-rg-zitat{background:#f5f3ef!important;border:0!important;border-radius:12px;padding:20px 24px!important;font-size:18px;font-weight:500;color:#111!important;margin:24px 0!important}
+.rk-rg2-toc{background:#f5f3ef;border-radius:14px;padding:20px 24px;margin:0 0 30px}
+.rk-rg2-toc b{display:block;font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#d40000;margin-bottom:8px}
+.rk-rg2-toc ol{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:4px 20px}
+.rk-rg2-toc a{display:flex;gap:10px;align-items:baseline;color:#222!important;text-decoration:none!important;font-size:15px;padding:5px 0}
+.rk-rg2-toc a:hover{color:#d40000!important}
+.rk-rg2-toc i{font-style:normal;font-weight:700;color:#d40000;font-size:13px;min-width:16px}
+.rk-rg-body table{width:100%;border-collapse:collapse;font-size:15px;margin:18px 0}
+.rk-rg-body th,.rk-rg-body td{border-bottom:1px solid #eee!important;padding:10px 8px!important;text-align:left;color:#222!important;background:#fff!important}
+.rk-rg-body th{background:#f5f3ef!important;font-weight:700}
+.rk-rg-karten,.rk-rg-cta{background:#fff!important;border:1px solid #e8e8e8!important;border-radius:14px!important;color:#111!important}
+.rk-rg-karten *,.rk-rg-cta *{color:inherit}
+.rk-rg-fuss{max-width:1000px!important;margin:50px auto 60px!important}
+.rk-rg-cta{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:22px 26px!important;background:#f5f3ef!important;border:0!important}
+.rk-rg-cta span{display:block;color:#555!important;font-size:14px}
+.rk-rg-btn{background:#d40000!important;color:#fff!important;border-radius:8px;padding:12px 18px;font-weight:700;text-decoration:none!important;white-space:nowrap}
+.rk-rg-weiter{font-family:Oswald,sans-serif!important;font-weight:500!important;font-size:26px!important;color:#111!important;margin:44px 0 16px!important}
+.rk-rg-fuss .rk-rg-grid{display:grid!important;grid-template-columns:repeat(3,1fr)!important;gap:16px!important}
+.rk-rg-fuss .rk-rg-card{background:#fff!important;border:1px solid #e8e8e8!important;border-radius:12px;overflow:hidden;color:#111!important;text-decoration:none!important}
+.rk-rg-fuss .rk-rg-card__img{display:none!important}
+.rk-rg-fuss .rk-rg-card__body{padding:18px!important;display:flex;flex-direction:column;gap:8px}
+.rk-rg-fuss .rk-rg-card__title{font-family:Oswald,sans-serif;font-size:19px;line-height:1.2;color:#111!important}
+.rk-rg-fuss .rk-rg-card__txt{font-size:14px;color:#555!important}
+.rk-rg-fuss .rk-rg-tag{background:#fbeeee!important;color:#d40000!important;font:700 11px/1 Roboto,sans-serif!important;padding:5px 9px!important;border-radius:999px;align-self:flex-start}
+.rk-rg-zurueck a{color:#d40000!important;font-weight:700}
+.rk-rg2-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:20px 0 40px}
+.rk-rg2-card{display:flex;flex-direction:column;background:#fff;border:1px solid #e8e8e8;border-radius:14px;overflow:hidden;text-decoration:none!important;color:#111!important;transition:transform .18s,box-shadow .18s,border-color .18s}
+.rk-rg2-card:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(0,0,0,.08);border-color:#d40000}
+.rk-rg2-card__img img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;display:block}
+.rk-rg2-card__b{padding:18px;display:flex;flex-direction:column;gap:8px;flex:1}
+.rk-rg2-card__m{display:flex;align-items:center;gap:10px;font-size:12px;color:#777}
+.rk-rg2-card b{font-family:Oswald,sans-serif;font-weight:500;font-size:20px;line-height:1.2}
+.rk-rg2-card__ex{font-size:14px;line-height:1.55;color:#555}
+@media(max-width:900px){.rk-rg2-grid,.rk-rg-fuss .rk-rg-grid{grid-template-columns:1fr 1fr!important}.rk-rg2-toc ol{grid-template-columns:1fr}.rk-rg2-head{padding:0 18px}}
+@media(max-width:600px){.rk-rg2-grid,.rk-rg-fuss .rk-rg-grid{grid-template-columns:1fr!important}.rk-rg-cta{flex-direction:column;align-items:flex-start}}
+RKRG
+	. '</style>'; // phpcs:ignore
+}, 1010 );
+
+/* Footer: Ratgeber Artikel unter Shop */
+add_shortcode( 'rk_footer_ratgeber', function () {
+	if ( ! function_exists( 'rk_rg_children' ) ) {
+		return '';
+	}
+	$kids = rk_rg_children();
+	usort( $kids, function ( $x, $y ) {
+		return strtotime( $y->post_date ) <=> strtotime( $x->post_date );
+	} );
+	$o = '';
+	foreach ( array_slice( $kids, 0, 6 ) as $k ) {
+		$t  = preg_replace( '/[:?].*$/u', '', get_the_title( $k ) );
+		$o .= '<a href="' . esc_url( get_permalink( $k ) ) . '">' . esc_html( $t ) . '</a><br>';
+	}
+	return $o . '<a href="' . esc_url( home_url( '/ratgeber/' ) ) . '"><b>Alle Ratgeber →</b></a>';
+} );
