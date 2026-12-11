@@ -310,7 +310,7 @@ function rk_filter_form() {
 	}
 	$html .= rk_filter_extra_fields();
 	$html .= '<noscript><button type="submit">Filtern</button></noscript></form>';
-	$html .= '<script>(function(f){if(!f)return;f.querySelectorAll("select[data-rk-nav]").forEach(function(s){s.addEventListener("change",function(){location.href=s.value;});});f.querySelectorAll("select:not([data-rk-nav])").forEach(function(s){s.addEventListener("change",function(){f.querySelectorAll("select:not([data-rk-nav])").forEach(function(x){x.disabled=!x.value;});var a=f.getAttribute("action")||location.pathname;f.setAttribute("action",location.pathname.replace(/\/page\/\d+\/?$/,"/"));f.submit();});});})(document.currentScript.previousElementSibling);</script>';
+	$html .= '<script>(function(f){if(!f)return;f.setAttribute("data-rk-on","1");f.querySelectorAll("select[data-rk-nav]").forEach(function(s){s.addEventListener("change",function(){location.href=s.value;});});f.querySelectorAll("select:not([data-rk-nav])").forEach(function(s){s.addEventListener("change",function(){f.querySelectorAll("select:not([data-rk-nav])").forEach(function(x){x.disabled=!x.value;});var a=f.getAttribute("action")||location.pathname;f.setAttribute("action",location.pathname.replace(/\/page\/\d+\/?$/,"/"));f.submit();});});})(document.querySelector("form.rk-filters:not([data-rk-on])"));</script>';
 	return $html;
 }
 
