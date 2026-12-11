@@ -895,7 +895,7 @@ function rk_eg_page() {
 
 /* ---------- Ankauf Kasten auf Produktseiten (seit 11.12.2026) ---------- */
 
-add_action( 'woocommerce_single_product_summary', function () {
+add_action( 'woocommerce_after_add_to_cart_form', function () {
 	global $product;
 	$name = $product ? $product->get_name() : '';
 	$url  = add_query_arg( 'karte', rawurlencode( $name ), home_url( '/karten-verkaufen/' ) );
@@ -907,4 +907,4 @@ add_action( 'woocommerce_single_product_summary', function () {
 		<a href="<?php echo esc_url( home_url( '/sammelkarten-wert-herausfinden/' ) ); ?>" style="text-decoration:underline">Was ist meine Karte wert?</a>
 	</div>
 	<?php
-}, 35 );
+}, 20 );
