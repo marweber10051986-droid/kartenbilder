@@ -2981,3 +2981,19 @@ add_action( 'wp_head', function () {
 		. '.rk-kt-buy .wp-block-button__link:hover,.rk-kt-buy .wc-block-components-product-button__button:hover,.rk-kt-buy .wp-block-button__link:focus-visible,.rk-kt-buy .wc-block-components-product-button__button:focus-visible{background:#d40000!important;color:#fff!important;border-color:#d40000!important}'
 		. '</style>'; // phpcs:ignore
 }, 1001 );
+
+/* Shop, Kategorien und Suche: 5 Karten pro Reihe (11.12.2026) */
+add_action( 'wp_head', function () {
+	if ( ! function_exists( 'is_shop' ) || ! ( is_shop() || is_product_taxonomy() || is_search() ) ) {
+		return;
+	}
+	$w = 'calc((100% - 4 * 16px) / 5)';
+	echo '<style id="rk-grid5">'
+		. 'ul.wc-block-product-template.is-flex-container{gap:28px 16px!important}'
+		. 'ul.wc-block-product-template.is-flex-container>li{width:' . $w . '!important;max-width:' . $w . '!important;flex:0 0 ' . $w . '!important;margin:0!important}'
+		. 'ul.wc-block-product-template .wp-block-post-title{font-size:14px!important;line-height:1.3!important}'
+		. '@media(max-width:1100px){ul.wc-block-product-template.is-flex-container>li{width:calc((100% - 48px)/4)!important;max-width:calc((100% - 48px)/4)!important;flex-basis:calc((100% - 48px)/4)!important}}'
+		. '@media(max-width:860px){ul.wc-block-product-template.is-flex-container>li{width:calc((100% - 32px)/3)!important;max-width:calc((100% - 32px)/3)!important;flex-basis:calc((100% - 32px)/3)!important}}'
+		. '@media(max-width:600px){ul.wc-block-product-template.is-flex-container{gap:20px 12px!important}ul.wc-block-product-template.is-flex-container>li{width:calc((100% - 12px)/2)!important;max-width:calc((100% - 12px)/2)!important;flex-basis:calc((100% - 12px)/2)!important}}'
+		. '</style>'; // phpcs:ignore
+}, 1002 );
