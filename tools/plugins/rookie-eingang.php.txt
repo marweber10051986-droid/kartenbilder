@@ -978,6 +978,12 @@ body.rk-light .rk-more a{border-color:#cfcfcf!important;background:#fff!importan
 body.rk-light .rk-product-desc a{color:#d40000!important}
 body.rk-light main a[class=""],body.rk-light .rk-rel__list a{background-color:transparent!important}
 body.rk-light .rk-rel .woocommerce-Price-currencySymbol{color:inherit!important}
+body.rk-light :is(.wp-block-woocommerce-cart,.wp-block-woocommerce-checkout,.woocommerce-account .entry-content,.woocommerce-order) :is(span,bdi,a,p,h1,h2,h3,div,label,td,th,li,button,legend,strong){color:#111!important}
+body.rk-light :is(.wp-block-woocommerce-cart,.wp-block-woocommerce-checkout) :is(.wc-block-components-button,.wc-block-components-button *,.wc-block-cart__submit-button,.wc-block-cart__submit-button *,.wc-block-components-checkout-place-order-button,.wc-block-components-checkout-place-order-button *){color:#fff!important}
+body.rk-light :is(.wp-block-woocommerce-cart,.wp-block-woocommerce-checkout) .wc-block-components-product-metadata__description p,body.rk-light :is(.wp-block-woocommerce-cart,.wp-block-woocommerce-checkout) .wc-block-components-totals-shipping__via{color:#5c5c5c!important}
+body.rk-light .rk-dl,body.rk-light .rk-cb{background:#f4f4f2!important;border-color:#e3e3e3!important}
+body.rk-light .rk-dl,body.rk-light .rk-dl *,body.rk-light .rk-cb,body.rk-light .rk-cb *{color:#333!important}
+body.rk-light .rk-dl strong,body.rk-light .rk-cb strong,body.rk-light .rk-cb b{color:#d40000!important}
 body.rk-kio .wc-block-product-results-count p{font-size:13px;color:#5c5c5c;margin:6px 0 0}
 body.rk-kio main.wp-block-group{display:grid!important;grid-template-columns:260px minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto 1fr auto;column-gap:48px;max-width:1280px;margin:0 auto!important;padding:0 32px!important;align-items:start}
 body.rk-kio main.wp-block-group>*{grid-column:1/-1;max-width:none!important;margin-left:0!important;margin-right:0!important;width:auto!important}
