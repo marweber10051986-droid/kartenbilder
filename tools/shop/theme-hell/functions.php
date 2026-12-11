@@ -310,7 +310,7 @@ function rk_filter_form() {
 	}
 	$html .= rk_filter_extra_fields();
 	$html .= '<noscript><button type="submit">Filtern</button></noscript></form>';
-	$html .= '<script>(function(f){if(!f)return;f.setAttribute("data-rk-on","1");f.querySelectorAll("select[data-rk-nav]").forEach(function(s){s.addEventListener("change",function(){location.href=s.value;});});f.querySelectorAll("select:not([data-rk-nav])").forEach(function(s){s.addEventListener("change",function(){f.querySelectorAll("select:not([data-rk-nav])").forEach(function(x){x.disabled=!x.value;});var a=f.getAttribute("action")||location.pathname;f.setAttribute("action",location.pathname.replace(/\/page\/\d+\/?$/,"/"));f.submit();});});})(document.querySelector("form.rk-filters:not([data-rk-on])"));</script>';
+	$html .= '<script>(function(f){if(!f)return;f.setAttribute("data-rk-on","1");var rkGo=function(){document.documentElement.classList.add("rk-loading");};f.querySelectorAll("select[data-rk-nav]").forEach(function(s){var pre=false;var warm=function(){if(pre)return;pre=true;[].forEach.call(s.options,function(o){if(!o.selected){var l=document.createElement("link");l.rel="prefetch";l.href=o.value;document.head.appendChild(l);}});};s.addEventListener("pointerenter",warm);s.addEventListener("focus",warm);s.addEventListener("touchstart",warm,{passive:true});s.addEventListener("change",function(){rkGo();location.href=s.value;});});f.addEventListener("submit",rkGo);f.querySelectorAll("select:not([data-rk-nav])").forEach(function(s){s.addEventListener("change",function(){f.querySelectorAll("select:not([data-rk-nav])").forEach(function(x){x.disabled=!x.value;});var a=f.getAttribute("action")||location.pathname;f.setAttribute("action",location.pathname.replace(/\/page\/\d+\/?$/,"/"));f.submit();});});})(document.querySelector("form.rk-filters:not([data-rk-on])"));</script>';
 	return $html;
 }
 
@@ -3006,6 +3006,11 @@ add_action( 'wp_head', function () {
 }, 1001 );
 
 /* Shop, Kategorien und Suche: 5 Karten pro Reihe (11.12.2026) */
+add_action( 'wp_head', function () {
+	if ( function_exists( 'is_shop' ) && ( is_shop() || is_product_taxonomy() || is_search() ) ) {
+		echo '<style id="rk-load">html.rk-loading ul.wc-block-product-template{opacity:.35;transition:opacity .15s;pointer-events:none}html.rk-loading body::after{content:"";position:fixed;left:0;top:0;height:3px;width:100%;background:linear-gradient(90deg,transparent,#d40000,transparent);background-size:50% 100%;animation:rkld 1s linear infinite;z-index:99999}@keyframes rkld{from{background-position:-50% 0}to{background-position:150% 0}}</style>'; // phpcs:ignore
+	}
+}, 1003 );
 add_action( 'wp_head', function () {
 	if ( ! function_exists( 'is_shop' ) || ! ( is_shop() || is_product_taxonomy() || is_search() ) ) {
 		return;
