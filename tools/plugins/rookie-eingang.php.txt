@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Rookie Kartenbestand Eingang
  * Description: Eingang für fertig bearbeitete Scans. Pro Karte Ziel (Shop, eBay, beide, behalten, nicht listen) und Preis wählen, dann mit einem Klick im Shop und auf eBay listen und in den Kartenbestand buchen.
- * Version: 1.1.0
+ * Version: 1.2.0
  * Author: Rookie Business
  */
 
@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'RK_EG_VER', '1.1.0' );
+define( 'RK_EG_VER', '1.2.0' );
 
 function rk_eg_table() {
 	global $wpdb;
@@ -892,3 +892,19 @@ function rk_eg_page() {
 	</script>
 	<?php
 }
+
+/* ---------- Ankauf Kasten auf Produktseiten (seit 11.12.2026) ---------- */
+
+add_action( 'woocommerce_single_product_summary', function () {
+	global $product;
+	$name = $product ? $product->get_name() : '';
+	$url  = add_query_arg( 'karte', rawurlencode( $name ), home_url( '/karten-verkaufen/' ) );
+	?>
+	<div class="rk-ankauf-box" style="margin:22px 0 8px;padding:16px 18px;border:1px solid rgba(200,16,46,.55);border-left:4px solid #c8102e;border-radius:8px;background:rgba(200,16,46,.06)">
+		<strong style="display:block;font-size:1.05em;margin-bottom:4px">Du hast diese Karte auch?</strong>
+		<span style="display:block;opacity:.9;margin-bottom:10px">Wir kaufen Sportkarten an, auch einzelne Karten. Schick uns deine Karte mit Wunschpreis und du bekommst ein faires Angebot, schnell und unkompliziert.</span>
+		<a href="<?php echo esc_url( $url ); ?>" style="display:inline-block;background:#c8102e;color:#fff;padding:9px 18px;border-radius:6px;text-decoration:none;font-weight:600;margin-right:12px">Karte verkaufen</a>
+		<a href="<?php echo esc_url( home_url( '/sammelkarten-wert-herausfinden/' ) ); ?>" style="text-decoration:underline">Was ist meine Karte wert?</a>
+	</div>
+	<?php
+}, 35 );
