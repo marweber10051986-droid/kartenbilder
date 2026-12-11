@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Rookie Kartenbestand Eingang
  * Description: Eingang für fertig bearbeitete Scans. Pro Karte Ziel (Shop, eBay, beide, behalten, nicht listen) und Preis wählen, dann mit einem Klick im Shop und auf eBay listen und in den Kartenbestand buchen.
- * Version: 1.4.0
+ * Version: 1.5.0
  * Author: Rookie Business
  */
 
@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'RK_EG_VER', '1.4.0' );
+define( 'RK_EG_VER', '1.5.0' );
 
 function rk_eg_table() {
 	global $wpdb;
@@ -1227,3 +1227,83 @@ add_action( 'wp_ajax_rk_kt_setup', function () {
 	$out['style_alt_zeilen'] = file_exists( $src . '/style.css' ) ? count( file( $src . '/style.css' ) ) : 0;
 	wp_send_json_success( $out );
 } );
+
+/* Kiosko Child: Dateien schreiben, Shortcodes, Aufräumen der alten Einschübe */
+add_action( 'wp_ajax_rk_kt_write', function () {
+	if ( ! current_user_can( 'manage_options' ) || ! check_ajax_referer( 'rk_eg', 'nonce', false ) ) {
+		wp_send_json_error( 'kein Zugriff' );
+	}
+	$path = isset( $_POST['path'] ) ? sanitize_text_field( wp_unslash( $_POST['path'] ) ) : '';
+	if ( ! preg_match( '#^(templates|parts)/[a-z0-9\-]+\.html$#', $path ) && 'theme.json' !== $path ) {
+		wp_send_json_error( 'Pfad nicht erlaubt' );
+	}
+	$content = isset( $_POST['content'] ) ? wp_unslash( $_POST['content'] ) : ''; // phpcs:ignore
+	$file    = get_theme_root() . '/rookie-kiosko/' . $path;
+	wp_mkdir_p( dirname( $file ) );
+	$ok = false !== file_put_contents( $file, $content );
+	wp_send_json_success( array( 'path' => $path, 'ok' => $ok, 'bytes' => strlen( $content ) ) );
+} );
+
+function rk_kt_active() {
+	return 'rookie-kiosko' === get_stylesheet();
+}
+
+add_shortcode( 'rk_kt_intro', function () {
+	$t = get_queried_object();
+	if ( ! $t || empty( $t->slug ) ) {
+		return '';
+	}
+	$txt = function_exists( 'rk_seo_cat_intro' ) ? rk_seo_cat_intro( $t->slug ) : '';
+	if ( ! $txt && ! empty( $t->description ) ) {
+		$txt = wp_trim_words( wp_strip_all_tags( $t->description ), 40 );
+	}
+	return $txt ? '<p class="has-small-font-size rk-kt-intro">' . wp_kses_post( $txt ) . '</p>' : '';
+} );
+
+add_shortcode( 'rk_kt_filter', function () {
+	return function_exists( 'rk_filter_form' ) ? '<div class="rk-kt-filter">' . rk_filter_form() . '</div>' : '';
+} );
+
+add_filter( 'render_block_woocommerce/product-collection', function ( $html, $block ) {
+	if ( ! rk_kt_active() ) {
+		return $html;
+	}
+	$html = preg_replace( '#<form class="rk-filters[\s\S]*?</form>\s*(<script>[\s\S]*?</script>)?#', '', $html, 1 );
+	$html = preg_replace( '#<div class="rk-cat-intro[\s\S]*?</div>#', '', $html, 1 );
+	$t    = get_queried_object();
+	$name = ( $t && ! empty( $t->name ) ) ? $t->name : 'Karten';
+	$html = preg_replace( '#(<section class="rk-seo-text[\s\S]*?</section>)#', '<details class="rk-kt-seo"><summary>Mehr über ' . esc_html( $name ) . '</summary>$1</details>', $html, 1 );
+	return $html;
+}, 99, 2 );
+
+add_action( 'wp_head', function () {
+	if ( ! rk_kt_active() ) {
+		return;
+	}
+	?>
+<style id="rk-kt-css">
+.wp-block-site-title a{text-decoration:none}
+.rk-nav-sale a,.rk-nav-sale .wp-block-navigation-item__label{color:#d40000!important}
+.wp-block-navigation a:hover{color:#d40000}
+.wc-block-components-product-image,.wp-block-woocommerce-product-image{background:#f4f4f4;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;padding:12%;box-sizing:border-box}
+.wp-block-woocommerce-product-image a{display:flex;justify-content:center;align-items:center;height:100%}
+.wp-block-woocommerce-product-image img{max-height:100%;width:auto!important;object-fit:contain!important;box-shadow:0 4px 14px rgba(0,0,0,.18)}
+.wc-block-components-product-sale-badge{background:#fff!important;color:#000!important;border:1px solid #000!important;border-radius:4px;text-transform:uppercase;font-weight:600;font-size:12px}
+.wc-block-components-product-price ins,.price ins{color:#d40000;text-decoration:none}
+.rk-kt-filter .rk-filters{display:flex;flex-direction:column;gap:20px;margin:0}
+.rk-kt-filter .rk-filters__label.screen-reader-text{position:static!important;clip:auto!important;clip-path:none!important;width:auto!important;height:auto!important;overflow:visible!important;display:block;font-family:Oswald,sans-serif;font-size:var(--wp--preset--font-size--large);margin:0 0 10px}
+.rk-kt-filter select{width:100%;height:44px;border:1px solid #c6c6c6;background:#fff;color:#000;padding:0 10px;font-size:14px;border-radius:0}
+.rk-kt-seo{margin-top:48px;border-top:1px solid #c6c6c6;padding-top:16px;font-size:15px}
+.rk-kt-seo summary{cursor:pointer;font-weight:600}
+.rk-kt-intro{margin:0}
+.rk-pv,.rk-trust,.rk-dl,.rk-cb,.rk-rel__img,.woocommerce-product-attributes-item__label{background:#f4f4f4!important;border-color:#e0e0e0!important}
+.rk-pv,.rk-pv *,.rk-trust,.rk-trust *,.rk-dl,.rk-dl *,.rk-cb,.rk-cb *,.rk-product-desc,.rk-product-desc p,.rk-product-desc li,.rk-pv__row,.rk-rel__n,.rk-rel__head,.rk-more a,details.rk-acd__item summary{color:#222!important}
+.rk-pv strong,.rk-pv b,.rk-cb strong,.rk-cb b,.rk-dl strong{color:#d40000!important}
+.rk-more a{background:#fff!important;border-color:#c6c6c6!important}
+details.rk-acd__item,.woocommerce-product-attributes-item__value{background:#fff!important;color:#000!important}
+.rk-product-desc a{color:#d40000!important}
+.woocommerce-product-gallery img{background:#f4f4f4!important}
+.rk-pay__list li{background:#f4f4f4!important;color:#000!important}
+</style>
+	<?php
+}, 99 );
