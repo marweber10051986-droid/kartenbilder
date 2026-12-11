@@ -965,6 +965,9 @@ body.rk-light header.wp-block-template-part form button{background:#111!importan
 body.rk-light .rk-pay__list li{background:#f4f4f2!important;color:#111!important}
 body.rk-light .wp-block-query-pagination a,body.rk-light .wp-block-query-pagination .page-numbers{color:#111!important}
 body.rk-light .wp-block-query-pagination .current{color:#fff!important;background:#111!important;padding:2px 9px}
+body.rk-light .rk-product-desc,body.rk-light .rk-product-desc p,body.rk-light .rk-product-desc li,body.rk-light .rk-pv__row,body.rk-light .rk-trust__list,body.rk-light .rk-trust__list li{color:#333!important}
+body.rk-light .rk-rel__n{color:#111!important}
+body.rk-light .woocommerce-product-gallery img,body.rk-light .flex-control-thumbs img{background:#f4f4f2!important}
 body.rk-kio .wc-block-product-results-count p{font-size:13px;color:#5c5c5c;margin:6px 0 0}
 body.rk-kio main.wp-block-group{display:grid!important;grid-template-columns:260px minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto 1fr auto;column-gap:48px;max-width:1280px;margin:0 auto!important;padding:0 32px!important;align-items:start}
 body.rk-kio main.wp-block-group>*{grid-column:1/-1;max-width:none!important;margin-left:0!important;margin-right:0!important;width:auto!important}
