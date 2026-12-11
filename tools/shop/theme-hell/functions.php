@@ -3886,7 +3886,8 @@ add_action( 'wp_head', function () {
 .rk-rg-body .rk-cl-nav a{background:#f5f3ef!important;color:#111!important;border:0!important;border-radius:999px;padding:7px 12px!important;text-decoration:none!important;font-size:14px}
 .rk-rg-body .rk-cl-nav a:hover{background:#d40000!important;color:#fff!important}
 .rk-rg-body .rk-cl-shop a{color:#d40000!important;font-weight:700}
-.rk-rg-body .rk-cl-cta a,.rk-rg-btn{background:#d40000!important;color:#fff!important}
+.rk-rg-btn{background:#d40000!important;color:#fff!important}
+.rk-rg-body .rk-cl-cta a{background:none!important;color:#d40000!important;font-weight:700;text-decoration:underline!important}
 .rk-rg2-hero{position:relative}
 .rk-rg2-fan{position:absolute;right:4%;bottom:9%;display:flex;align-items:flex-end;pointer-events:none}
 .rk-rg2-fan img,.rk-rg2-strip__g img{contain-intrinsic-size:none!important}
