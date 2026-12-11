@@ -281,6 +281,7 @@ add_action( 'wp_head', function () {
 .rk-pdp .stock{display:inline-flex;align-items:center;gap:8px;font-size:13px!important;color:#2f7d32!important;margin:0 0 10px!important}
 .rk-pdp .stock::before{content:"";width:8px;height:8px;border-radius:50%;background:#2fb344;box-shadow:0 0 0 3px rgba(47,179,68,.18)}
 .rk-pdp form.cart{display:flex;gap:10px;align-items:stretch;margin:0!important}
+.rk-pdp form.cart .quantity:has(input[type=hidden]){display:none!important}
 .rk-pdp .single_add_to_cart_button{flex:1;min-height:52px;border-radius:6px!important;font-weight:700!important;letter-spacing:.04em;transition:transform .15s,background .15s}
 .rk-pdp .single_add_to_cart_button:hover{background:var(--pdp-red)!important;transform:translateY(-1px)}
 .rk-pdp__perks{list-style:none;margin:14px 0 22px;padding:0;display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--pdp-line);border-radius:8px;overflow:hidden}
