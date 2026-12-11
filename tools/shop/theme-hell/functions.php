@@ -265,6 +265,29 @@ function rk_filter_form() {
 	}
 	$html   = '<form class="rk-filters alignwide" method="get" action="">';
 	$active = false;
+	/* Sportart (11.12.2026): springt in die passende Kategorie */
+	$sports = array( 'nfl' => 'Football (NFL)', 'nba' => 'Basketball (NBA)', 'mlb' => 'Baseball (MLB)', 'fussball' => 'Fußball', 'pokemon' => 'Pokémon' );
+	$cur_s  = '';
+	if ( is_product_taxonomy() ) {
+		$qo = get_queried_object();
+		if ( $qo && ! empty( $qo->slug ) && isset( $sports[ $qo->slug ] ) ) {
+			$cur_s = $qo->slug;
+		}
+	}
+	$shop_u = function_exists( 'wc_get_page_permalink' ) ? wc_get_page_permalink( 'shop' ) : home_url( '/shop/' );
+	$html  .= '<label class="rk-filters__field"><span class="rk-filters__label screen-reader-text">Sportart</span><select data-rk-nav="1" aria-label="Sportart"' . ( '' !== $cur_s ? ' class="is-set"' : '' ) . '><option value="' . esc_url( $shop_u ) . '">Sportart: Alle</option>';
+	foreach ( $sports as $slug => $name ) {
+		$t = get_term_by( 'slug', $slug, 'product_cat' );
+		if ( ! $t || ! $t->count ) {
+			continue;
+		}
+		$link = get_term_link( $t );
+		if ( is_wp_error( $link ) ) {
+			continue;
+		}
+		$html .= '<option value="' . esc_url( $link ) . '"' . selected( $cur_s, $slug, false ) . '>' . esc_html( $name ) . '</option>';
+	}
+	$html .= '</select></label>';
 	foreach ( $filters as $tax => $f ) {
 		$param   = 'filter_' . substr( $tax, 3 );
 		$current = isset( $_GET[ $param ] ) ? sanitize_title( wp_unslash( $_GET[ $param ] ) ) : '';
@@ -287,7 +310,7 @@ function rk_filter_form() {
 	}
 	$html .= rk_filter_extra_fields();
 	$html .= '<noscript><button type="submit">Filtern</button></noscript></form>';
-	$html .= '<script>(function(f){if(!f)return;f.querySelectorAll("select").forEach(function(s){s.addEventListener("change",function(){f.querySelectorAll("select").forEach(function(x){x.disabled=!x.value;});var a=f.getAttribute("action")||location.pathname;f.setAttribute("action",location.pathname.replace(/\/page\/\d+\/?$/,"/"));f.submit();});});})(document.currentScript.previousElementSibling);</script>';
+	$html .= '<script>(function(f){if(!f)return;f.querySelectorAll("select[data-rk-nav]").forEach(function(s){s.addEventListener("change",function(){location.href=s.value;});});f.querySelectorAll("select:not([data-rk-nav])").forEach(function(s){s.addEventListener("change",function(){f.querySelectorAll("select:not([data-rk-nav])").forEach(function(x){x.disabled=!x.value;});var a=f.getAttribute("action")||location.pathname;f.setAttribute("action",location.pathname.replace(/\/page\/\d+\/?$/,"/"));f.submit();});});})(document.currentScript.previousElementSibling);</script>';
 	return $html;
 }
 
