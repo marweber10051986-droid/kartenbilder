@@ -3588,17 +3588,17 @@ add_action( 'wp_footer', function () {
  * ------------------------------------------------------------------ */
 function rk_rg_stock( $slug ) {
 	$m = array(
-		'2026-27-topps-flagship-bundesliga-checkliste' => array( 10217, 10223 ),
-		'sammelkarten-wert-herausfinden'               => array( 10223, 10225 ),
-		'2026-topps-flagship-nfl-checkliste'           => array( 10217, 10227 ),
-		'japanische-pokemon-karten-sammeln'            => array( 10222, 10224 ),
-		'was-ist-eine-rookie-card'                     => array( 10227, 10217 ),
-		'parallels-refractors-numbered-karten'         => array( 10226, 10228 ),
-		'karten-graden-lassen-psa-bgs-sgc'             => array( 10225, 10226 ),
-		'sammelkarten-richtig-lagern'                  => array( 10227, 10222 ),
-		'kartenzustand-near-mint-bis-played'           => array( 10228, 10225 ),
-		'topps-chrome-vs-panini-prizm'                 => array( 10226, 10217 ),
-		'nfl-rookie-cards-kaufen'                      => array( 10217, 10223 ),
+		'2026-27-topps-flagship-bundesliga-checkliste' => array( 10229, 10223 ),
+		'sammelkarten-wert-herausfinden'               => array( 10230, 10225 ),
+		'2026-topps-flagship-nfl-checkliste'           => array( 10231, 10227 ),
+		'japanische-pokemon-karten-sammeln'            => array( 10232, 10224 ),
+		'was-ist-eine-rookie-card'                     => array( 10233, 10217 ),
+		'parallels-refractors-numbered-karten'         => array( 10234, 10228 ),
+		'karten-graden-lassen-psa-bgs-sgc'             => array( 10235, 10226 ),
+		'sammelkarten-richtig-lagern'                  => array( 10236, 10222 ),
+		'kartenzustand-near-mint-bis-played'           => array( 10237, 10225 ),
+		'topps-chrome-vs-panini-prizm'                 => array( 10238, 10217 ),
+		'nfl-rookie-cards-kaufen'                      => array( 10239, 10223 ),
 		'ratgeber'                                     => array( 10224, 0 ),
 	);
 	return $m[ $slug ] ?? array( 10217, 0 );
@@ -3833,8 +3833,7 @@ function rk_rg_fan( $slug, $n = 3 ) {
 
 function rk_rg_hero( $slug, $att ) {
 	$fig = rk_rg_fig( $att, 'rk-rg2-hero', true );
-	$fan = rk_rg_fan( $slug, 3 );
-	return $fan ? str_replace( '</figure>', $fan . '</figure>', $fig ) : $fig;
+	return $fig;
 }
 
 function rk_rg_strip( $slug ) {
