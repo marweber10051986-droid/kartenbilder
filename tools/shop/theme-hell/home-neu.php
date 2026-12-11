@@ -95,9 +95,10 @@ add_shortcode( 'rk_home', function () {
 	if ( ! function_exists( 'wc_get_product' ) ) {
 		return '';
 	}
-	$cache = get_transient( 'rk_home_html_v1' );
-	if ( false !== $cache && ! is_user_logged_in() ) {
-		return $cache;
+	$nl = shortcode_exists( 'rookie_newsletter' ) ? do_shortcode( '[rookie_newsletter]' ) : '';
+	$cache = get_transient( 'rk_home_html_v2' );
+	if ( false !== $cache ) {
+		return str_replace( '%%RK_NL%%', $nl, $cache );
 	}
 	$shop  = wc_get_page_permalink( 'shop' );
 	$tiers = apply_filters( 'rk_mr_tiers', array( 15 => 20, 10 => 10, 5 => 5 ) );
@@ -213,7 +214,7 @@ add_shortcode( 'rk_home', function () {
 
 	/* Newsletter */
 	if ( shortcode_exists( 'rookie_newsletter' ) ) {
-		$o .= '<section class="rk-h-nl" id="newsletter"><div class="rk-h-wrap rk-h-nl__in"><div><p class="rk-h-kick">Newsletter</p><h2 class="rk-h-h2">15 % auf deine erste Bestellung</h2><p>Neue Karten, Angebote und Ratgeber direkt ins Postfach. Abmelden geht jederzeit.</p></div><div>' . do_shortcode( '[rookie_newsletter]' ) . '</div></div></section>';
+		$o .= '<section class="rk-h-nl" id="newsletter"><div class="rk-h-wrap rk-h-nl__in"><div><p class="rk-h-kick">Newsletter</p><h2 class="rk-h-h2">15 % auf deine erste Bestellung</h2><p>Neue Karten, Angebote und Ratgeber direkt ins Postfach. Abmelden geht jederzeit.</p></div><div>%%RK_NL%%</div></div></section>';
 	}
 
 	/* FAQ */
@@ -245,14 +246,8 @@ add_shortcode( 'rk_home', function () {
 
 	$o .= '</div><script>document.querySelectorAll(".rk-h-sec").forEach(function(s){var t=s.querySelector(".rk-h-track");if(!t)return;s.querySelectorAll(".rk-h-arrow").forEach(function(b){b.addEventListener("click",function(){t.scrollBy({left:(+b.dataset.dir)*t.clientWidth*0.85,behavior:"smooth"});});});});</script>';
 
-	if ( ! is_user_logged_in() ) {
-		set_transient( 'rk_home_html_v1', $o, HOUR_IN_SECONDS );
-	}
-	return $o;
-} );
-
-add_action( 'save_post_product', function () {
-	delete_transient( 'rk_home_html_v1' );
+	set_transient( 'rk_home_html_v2', $o, 30 * MINUTE_IN_SECONDS );
+	return str_replace( '%%RK_NL%%', $nl, $o );
 } );
 
 add_action( 'wp_head', function () {
