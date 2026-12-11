@@ -272,7 +272,7 @@ add_action( 'wp_head', function () {
 	echo '<style id="rk-pdp">' . <<<'RK_PDP'
 .rk-pdp{--pdp-ink:#111;--pdp-mute:#6b6b6b;--pdp-line:#e7e7e7;--pdp-soft:#f6f6f4;--pdp-red:var(--rk-red,#e10600)}
 .rk-pdp .wp-block-post-title{font-size:clamp(24px,2.4vw,32px)!important;line-height:1.08!important;margin-bottom:10px!important}
-.rk-pdp .wp-block-woocommerce-product-price{font-size:30px!important;font-weight:800;margin:0!important;color:var(--pdp-ink)}
+.rk-pdp .wp-block-woocommerce-product-price,.rk-pdp .wp-block-woocommerce-product-price *{font-size:40px!important;font-weight:800!important;line-height:1.05!important;margin:0!important;color:var(--pdp-red)!important}
 .rk-pdp__chips{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 18px}
 .rk-pdp__chip{font-size:12px;line-height:1;padding:7px 10px;border:1px solid var(--pdp-line);border-radius:999px;color:#333;background:#fff;letter-spacing:.02em}
 .rk-pdp__chip--rc{background:var(--pdp-red);border-color:var(--pdp-red);color:#fff;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
@@ -282,8 +282,8 @@ add_action( 'wp_head', function () {
 .rk-pdp .stock::before{content:"";width:8px;height:8px;border-radius:50%;background:#2fb344;box-shadow:0 0 0 3px rgba(47,179,68,.18)}
 .rk-pdp form.cart{display:flex;gap:10px;align-items:stretch;margin:0!important}
 .rk-pdp form.cart .quantity:has(input[type=hidden]){display:none!important}
-.rk-pdp .single_add_to_cart_button{flex:1;min-height:52px;border-radius:6px!important;font-weight:700!important;letter-spacing:.04em;transition:transform .15s,background .15s}
-.rk-pdp .single_add_to_cart_button:hover{background:var(--pdp-red)!important;transform:translateY(-1px)}
+.rk-pdp .single_add_to_cart_button{flex:1;min-height:56px;border-radius:6px!important;font-weight:800!important;font-size:16px!important;letter-spacing:.04em;text-transform:uppercase;background:var(--pdp-red)!important;border-color:var(--pdp-red)!important;color:#fff!important;transition:transform .15s,background .15s,box-shadow .15s}
+.rk-pdp .single_add_to_cart_button:hover{background:#b80500!important;border-color:#b80500!important;transform:translateY(-1px);box-shadow:0 8px 20px rgba(225,6,0,.25)}
 .rk-pdp__perks{list-style:none;margin:14px 0 22px;padding:0;display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--pdp-line);border-radius:8px;overflow:hidden}
 .rk-pdp__perks li{padding:10px 8px;text-align:center;display:flex;flex-direction:column;gap:2px}
 .rk-pdp__perks li+li{border-left:1px solid var(--pdp-line)}
