@@ -3626,7 +3626,7 @@ add_filter( 'the_content', function ( $c ) {
 	$kopf = '<header class="rk-rg2-head"><a class="rk-rg2-back" href="' . esc_url( home_url( '/ratgeber/' ) ) . '">← Ratgeber</a><span class="rk-rg2-tag">' . esc_html( rk_rg_tag( $post->post_name ) ) . '</span>'
 		. '<h1 class="rk-rg2-h1">' . esc_html( get_the_title( $id ) ) . '</h1>'
 		. '<div class="rk-rg2-meta"><img src="' . esc_url( get_theme_file_uri( 'assets/img/marcel.webp' ) ) . '" alt="Marcel Weber" width="36" height="36"><span><b>Marcel Weber</b> · ' . (int) $min . ' Min Lesezeit · Stand ' . esc_html( get_the_modified_date( 'd.m.Y', $id ) ) . '</span></div>'
-		. rk_rg_hero( $post->post_name, $stock[0] ) . '</header>';
+		. '</header>';
 	$c = preg_replace( '#<div class="rk-rg-kopf">.*?</div></div>#s', $kopf, $c, 1, $n );
 	if ( ! $n ) {
 		$c = $kopf . $c;
@@ -3676,7 +3676,7 @@ add_action( 'init', function () {
 		foreach ( $kids as $k ) {
 			$st  = rk_rg_stock( $k->post_name );
 			$ex  = has_excerpt( $k ) ? get_the_excerpt( $k ) : wp_strip_all_tags( get_post_field( 'post_content', $k ) );
-			$out .= '<a class="rk-rg2-card" href="' . esc_url( get_permalink( $k ) ) . '"><span class="rk-rg2-card__img">' . wp_get_attachment_image( $st[0], 'medium_large', false, array( 'loading' => 'lazy' ) ) . rk_rg_fan( $k->post_name, 2 ) . '</span><span class="rk-rg2-card__b"><span class="rk-rg2-card__m"><span class="rk-rg2-tag">' . esc_html( rk_rg_tag( $k->post_name ) ) . '</span>' . (int) rk_rg_minutes( $k->ID ) . ' Min</span><b>' . esc_html( get_the_title( $k ) ) . '</b><span class="rk-rg2-card__ex">' . esc_html( wp_trim_words( preg_replace( '/\s+/', ' ', $ex ), 24 ) ) . '</span></span></a>';
+			$out .= '<a class="rk-rg2-card" href="' . esc_url( get_permalink( $k ) ) . '"><span class="rk-rg2-card__img"></span><span class="rk-rg2-card__b"><span class="rk-rg2-card__m"><span class="rk-rg2-tag">' . esc_html( rk_rg_tag( $k->post_name ) ) . '</span>' . (int) rk_rg_minutes( $k->ID ) . ' Min</span><b>' . esc_html( get_the_title( $k ) ) . '</b><span class="rk-rg2-card__ex">' . esc_html( wp_trim_words( preg_replace( '/\s+/', ' ', $ex ), 24 ) ) . '</span></span></a>';
 		}
 		return $out . '</div>';
 	} );
@@ -3913,6 +3913,18 @@ add_action( 'wp_head', function () {
 .rk-rg2-strip__g i{font-style:normal;color:#d40000!important;font-weight:700;font-size:14px}
 .rk-rg2-strip p{margin:12px 0 0!important;font-size:13px!important;color:#666!important}
 @media(max-width:700px){.rk-rg2-strip__g{grid-template-columns:repeat(3,1fr)}.rk-rg2-strip__g a:nth-child(n+4){display:none}}
+.rk-rg-hub-hero{background:none!important;border:0!important;min-height:0!important;padding:10px 0 6px!important;border-radius:0}
+.rk-rg-hub-hero::before{display:none!important}
+.rk-rg-hub-hero>div{max-width:760px!important}
+.rk-rg-hub-hero b,.rk-rg-hub-hero h1,.rk-rg-hub-hero h2{color:#111!important;font-family:Oswald,sans-serif!important;font-weight:500!important;font-size:clamp(40px,6vw,72px)!important;line-height:1!important;text-transform:none!important;margin:14px 0 14px!important}
+.rk-rg-hub-hero p{color:#555!important;font-size:18px!important;line-height:1.6}
+.rk-rg-hub-hero span,.rk-rg-hub-hero small,.rk-rg-hub-hero i{color:#d40000!important;background:#fbeeee!important}
+.rk-rg2-card__img{display:none!important}
+.rk-rg2-card__b{padding:24px!important;gap:12px!important}
+.rk-rg2-card b{font-size:26px!important;line-height:1.15!important}
+.rk-rg2-card{border-top:4px solid #d40000!important}
+.rk-rg2-h1{font-size:clamp(40px,6vw,68px)!important;line-height:1.02!important;margin:18px 0 18px!important}
+.rk-rg2-head{margin-bottom:30px!important;padding-bottom:24px;border-bottom:1px solid #eee}
 RKRG3
 	. '</style>'; // phpcs:ignore
 }, 1020 );
