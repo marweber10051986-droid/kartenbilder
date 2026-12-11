@@ -3588,17 +3588,17 @@ add_action( 'wp_footer', function () {
  * ------------------------------------------------------------------ */
 function rk_rg_stock( $slug ) {
 	$m = array(
-		'2026-27-topps-flagship-bundesliga-checkliste' => array( 10217, 10219 ),
+		'2026-27-topps-flagship-bundesliga-checkliste' => array( 10217, 10223 ),
 		'sammelkarten-wert-herausfinden'               => array( 10223, 10225 ),
-		'2026-topps-flagship-nfl-checkliste'           => array( 10221, 10217 ),
+		'2026-topps-flagship-nfl-checkliste'           => array( 10217, 10227 ),
 		'japanische-pokemon-karten-sammeln'            => array( 10222, 10224 ),
-		'was-ist-eine-rookie-card'                     => array( 10220, 10219 ),
+		'was-ist-eine-rookie-card'                     => array( 10227, 10217 ),
 		'parallels-refractors-numbered-karten'         => array( 10226, 10228 ),
 		'karten-graden-lassen-psa-bgs-sgc'             => array( 10225, 10226 ),
-		'sammelkarten-richtig-lagern'                  => array( 10227, 10219 ),
+		'sammelkarten-richtig-lagern'                  => array( 10227, 10222 ),
 		'kartenzustand-near-mint-bis-played'           => array( 10228, 10225 ),
-		'topps-chrome-vs-panini-prizm'                 => array( 10218, 10221 ),
-		'nfl-rookie-cards-kaufen'                      => array( 10219, 10220 ),
+		'topps-chrome-vs-panini-prizm'                 => array( 10226, 10217 ),
+		'nfl-rookie-cards-kaufen'                      => array( 10217, 10223 ),
 		'ratgeber'                                     => array( 10224, 0 ),
 	);
 	return $m[ $slug ] ?? array( 10217, 0 );
