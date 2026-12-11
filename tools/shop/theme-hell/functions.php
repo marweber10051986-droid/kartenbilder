@@ -3734,7 +3734,7 @@ body main>.wp-block-group:first-child:has(.wp-block-post-featured-image){display
 .rk-rg-fuss .rk-rg-card__txt{font-size:14px;color:#555!important}
 .rk-rg-fuss .rk-rg-tag{background:#fbeeee!important;color:#d40000!important;font:700 11px/1 Roboto,sans-serif!important;padding:5px 9px!important;border-radius:999px;align-self:flex-start}
 .rk-rg-zurueck a{color:#d40000!important;font-weight:700}
-.rk-rg2-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin:20px 0 40px}
+.rk-rg2-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;margin:20px 0 40px;width:min(1120px,92vw);max-width:none!important;position:relative;left:50%;transform:translateX(-50%)}
 .rk-rg2-card{display:flex;flex-direction:column;background:#fff;border:1px solid #e8e8e8;border-radius:14px;overflow:hidden;text-decoration:none!important;color:#111!important;transition:transform .18s,box-shadow .18s,border-color .18s}
 .rk-rg2-card:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(0,0,0,.08);border-color:#d40000}
 .rk-rg2-card__img img{width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;display:block}
