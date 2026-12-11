@@ -3891,7 +3891,7 @@ add_action( 'wp_head', function () {
 .rk-rg2-hero{position:relative}
 .rk-rg2-fan{position:absolute;right:4%;bottom:9%;display:flex;align-items:flex-end;pointer-events:none}
 .rk-rg2-fan img,.rk-rg2-strip__g img{contain-intrinsic-size:none!important}
-.rk-rg2-fan img{width:clamp(70px,11vw,140px)!important;height:auto!important;aspect-ratio:auto!important;object-fit:contain!important;border-radius:6px!important;box-shadow:0 12px 28px rgba(0,0,0,.45);background:#fff}
+.rk-rg2-fan img{width:clamp(70px,11vw,140px)!important;height:auto!important;aspect-ratio:5/7!important;object-fit:cover!important;border-radius:6px!important;max-width:none!important;box-shadow:0 12px 28px rgba(0,0,0,.45);background:#fff}
 .rk-rg2-fan img+img{margin-left:-26px}
 .rk-rg2-fan img:nth-child(1){transform:rotate(-9deg) translateY(10px)}
 .rk-rg2-fan img:nth-child(2){transform:translateY(-6px);position:relative;z-index:2}
