@@ -904,7 +904,7 @@ add_action( 'woocommerce_after_add_to_cart_form', function () {
 		<strong style="display:block;font-size:1.05em;margin-bottom:4px">Du hast diese Karte auch?</strong>
 		<span style="display:block;opacity:.9;margin-bottom:10px">Wir kaufen Sportkarten an, auch einzelne Karten. Schick uns deine Karte mit Wunschpreis und du bekommst ein faires Angebot, schnell und unkompliziert.</span>
 		<a href="<?php echo esc_url( $url ); ?>" style="display:inline-block;background:#c8102e;color:#fff;padding:9px 18px;border-radius:6px;text-decoration:none;font-weight:600;margin-right:12px">Karte verkaufen</a>
-		<a href="<?php echo esc_url( home_url( '/sammelkarten-wert-herausfinden/' ) ); ?>" style="text-decoration:underline">Was ist meine Karte wert?</a>
+		<a href="<?php echo esc_url( get_permalink( 5384 ) ); ?>" style="text-decoration:underline">Was ist meine Karte wert?</a>
 	</div>
 	<?php
 }, 20 );
