@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Rookie Kartenbestand Eingang
  * Description: Eingang für fertig bearbeitete Scans. Pro Karte Ziel (Shop, eBay, beide, behalten, nicht listen) und Preis wählen, dann mit einem Klick im Shop und auf eBay listen und in den Kartenbestand buchen.
- * Version: 1.2.0
+ * Version: 1.3.0
  * Author: Rookie Business
  */
 
@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'RK_EG_VER', '1.2.0' );
+define( 'RK_EG_VER', '1.3.0' );
 
 function rk_eg_table() {
 	global $wpdb;
@@ -908,3 +908,160 @@ add_action( 'woocommerce_after_add_to_cart_form', function () {
 	</div>
 	<?php
 }, 20 );
+
+/* ---------- Shop Design "Kiosko" (seit 11.12.2026) ----------
+ * Schaltbar unter WooCommerce > Shop Design. Aus = altes Design, das Theme
+ * selbst wird nicht verändert. Admins können mit ?rk_design=neu oder
+ * ?rk_design=alt jede Seite in beiden Varianten ansehen.
+ */
+function rk_kio_on() {
+	if ( is_admin() ) {
+		return false;
+	}
+	if ( isset( $_GET['rk_design'] ) && current_user_can( 'manage_woocommerce' ) ) { // phpcs:ignore
+		return 'neu' === $_GET['rk_design']; // phpcs:ignore
+	}
+	return '1' === get_option( 'rk_kio_on', '0' );
+}
+
+function rk_kio_is_list() {
+	return function_exists( 'is_product_taxonomy' ) && ( is_shop() || is_product_taxonomy() || ( is_search() && 'product' === get_query_var( 'post_type' ) ) );
+}
+
+add_filter( 'body_class', function ( $c ) {
+	if ( rk_kio_on() ) {
+		$c[] = 'rk-light';
+		if ( rk_kio_is_list() ) {
+			$c[] = 'rk-kio';
+		}
+	}
+	return $c;
+} );
+
+add_action( 'wp_head', function () {
+	if ( ! rk_kio_on() ) {
+		return;
+	}
+	?>
+<style id="rk-kio-css">
+body.rk-light{--wp--preset--color--ink:#ffffff;--wp--preset--color--panel:#f4f4f2;--wp--preset--color--line:#e3e3e3;--wp--preset--color--muted:#5c5c5c;--wp--preset--color--paper:#111111;--wp--preset--color--signal:#d40000;background:#fff;color:#111}
+body.rk-light header.wp-block-template-part{border-bottom:3px solid #111}
+body.rk-kio main.wp-block-group{display:grid!important;grid-template-columns:260px minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto 1fr auto;column-gap:48px;max-width:1280px;margin:0 auto!important;padding:0 32px!important;align-items:start}
+body.rk-kio main.wp-block-group>*{grid-column:1/-1;max-width:none!important;margin-left:0!important;margin-right:0!important;width:auto!important}
+body.rk-kio main>.wc-block-breadcrumbs{grid-row:1;margin-top:28px!important;font-size:13px}
+body.rk-kio main>.wp-block-query-title{grid-row:2;font-size:clamp(44px,7vw,96px)!important;line-height:.95!important;text-transform:uppercase;letter-spacing:-.02em;margin:18px 0 14px!important}
+body.rk-kio main>.rk-cat-intro{grid-row:3;max-width:620px!important;font-size:16px;line-height:1.6;margin:0!important}
+body.rk-kio main>.wc-block-store-notices{grid-row:4}
+body.rk-kio main>.rk-kio-rule{grid-row:4;border:0;border-top:3px solid #111;margin:36px 0 40px!important;height:0}
+body.rk-kio main>.wp-block-group:not(.rk-kio-x){grid-row:5;grid-column:1!important;display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:10px!important;margin-bottom:28px!important}
+body.rk-kio main>form.rk-filters{grid-row:6;grid-column:1!important;display:flex!important;flex-direction:column!important;gap:22px!important;margin:0!important}
+body.rk-kio main>.wp-block-woocommerce-product-collection{grid-row:5/span 3;grid-column:2!important;margin:0!important}
+body.rk-kio main>.rk-seo-text{grid-row:8;margin-top:56px!important;border-top:1px solid #e3e3e3;padding-top:8px}
+body.rk-kio .rk-filters__label.screen-reader-text{position:static!important;clip:auto!important;clip-path:none!important;width:auto!important;height:auto!important;margin:0 0 8px!important;overflow:visible!important;display:block;font-family:var(--wp--preset--font-family--display);font-size:22px;text-transform:uppercase;letter-spacing:.01em;color:#111}
+body.rk-kio .rk-filters__field{display:block!important;width:100%!important}
+body.rk-kio .rk-filters select,body.rk-kio .woocommerce-ordering select,body.rk-kio .rk-kio-side input{width:100%!important;height:44px;border:1px solid #cfcfcf!important;border-radius:0!important;background:#fff!important;color:#111!important;padding:0 12px!important;font-size:14px;box-sizing:border-box}
+body.rk-kio .rk-kio-side{display:flex;flex-direction:column;gap:10px}
+body.rk-kio .rk-kio-search{display:flex;gap:8px}
+body.rk-kio .rk-kio-search button,body.rk-kio .rk-kio-price button{height:44px;min-width:56px;border:0;background:#111;color:#fff;cursor:pointer;font-weight:600;padding:0 16px}
+body.rk-kio .rk-kio-price .rk-kio-pr{display:flex;gap:10px}
+body.rk-kio .rk-kio-price small{display:block;font-size:13px;color:#5c5c5c;margin-top:4px}
+body.rk-kio .wc-block-product-template{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:40px 24px!important}
+body.rk-kio .wc-block-product-template>li{width:auto!important;max-width:none!important;margin:0!important;padding:0!important;background:none!important;border:0!important;text-align:left!important;display:flex;flex-direction:column;gap:6px}
+body.rk-kio .wc-block-product-template .wc-block-components-product-image{background:#f4f4f2!important;aspect-ratio:1/1;display:flex;align-items:center;justify-content:center;padding:28px;box-sizing:border-box;margin:0 0 10px!important;border:0!important;border-radius:0!important}
+body.rk-kio .wc-block-product-template .wc-block-components-product-image a{display:flex;height:100%;width:100%;align-items:center;justify-content:center}
+body.rk-kio .wc-block-product-template .wc-block-components-product-image img{max-height:100%!important;width:auto!important;max-width:100%!important;height:auto;object-fit:contain!important;aspect-ratio:auto!important;box-shadow:0 8px 20px rgba(0,0,0,.14)}
+body.rk-kio .wc-block-product-template .wp-block-post-title{text-align:left!important;font-family:var(--wp--preset--font-family--display);font-size:17px!important;line-height:1.25;margin:0!important;text-transform:none}
+body.rk-kio .wc-block-product-template .wp-block-post-title a{color:#111!important;text-decoration:none}
+body.rk-kio .wc-block-product-template .wc-block-components-product-price{text-align:left!important;font-size:16px!important;margin:0!important;color:#111!important}
+body.rk-kio .wc-block-product-template .wc-block-components-product-price del{color:#8a8a8a}
+body.rk-kio .wc-block-product-template .wc-block-components-product-button{display:none!important}
+body.rk-kio .wc-block-components-product-sale-badge{position:absolute;top:12px;right:12px;left:auto;background:#fff!important;color:#111!important;border:1px solid #111!important;border-radius:4px!important;font-weight:700;font-size:12px;padding:4px 8px;text-transform:uppercase}
+body.rk-kio .wc-block-components-product-image{position:relative}
+body.rk-kio .rk-seo-text.rk-zu>*:not(.rk-kio-mehr){display:none}
+body.rk-kio .rk-kio-mehr{background:none;border:0;padding:16px 0;font-weight:600;font-size:15px;cursor:pointer;color:#111;display:flex;justify-content:space-between;width:100%}
+@media (max-width:900px){
+body.rk-kio main.wp-block-group{grid-template-columns:1fr;padding:0 18px!important}
+body.rk-kio main>.wp-block-group:not(.rk-kio-x),body.rk-kio main>form.rk-filters{grid-column:1!important}
+body.rk-kio main>.wp-block-woocommerce-product-collection{grid-row:7;grid-column:1!important;margin-top:28px!important}
+body.rk-kio main>form.rk-filters{display:grid!important;grid-template-columns:1fr 1fr;gap:14px!important}
+body.rk-kio .rk-filters__label.screen-reader-text{font-size:16px}
+body.rk-kio .wc-block-product-template{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:28px 14px!important}
+body.rk-kio .wc-block-product-template .wc-block-components-product-image{padding:14px}
+}
+</style>
+	<?php
+}, 99 );
+
+add_action( 'wp_footer', function () {
+	if ( ! rk_kio_on() || ! rk_kio_is_list() ) {
+		return;
+	}
+	$min = isset( $_GET['min_price'] ) ? absint( $_GET['min_price'] ) : ''; // phpcs:ignore
+	$max = isset( $_GET['max_price'] ) ? absint( $_GET['max_price'] ) : ''; // phpcs:ignore
+	$q   = get_search_query();
+	?>
+<script id="rk-kio-js">
+(function(){
+var m=document.querySelector('main.wp-block-group');if(!m)return;
+var intro=m.querySelector(':scope>.rk-cat-intro')||m.querySelector(':scope>.wp-block-query-title');
+var hr=document.createElement('hr');hr.className='rk-kio-rule';
+if(intro&&intro.nextSibling){m.insertBefore(hr,intro.nextSibling);}else{m.appendChild(hr);}
+var g=m.querySelector(':scope>.wp-block-group');
+if(g){
+ var s=document.createElement('form');s.className='rk-kio-search';s.method='get';s.action=<?php echo wp_json_encode( home_url( '/' ) ); ?>;s.setAttribute('role','search');
+ s.innerHTML='<label class="screen-reader-text" for="rk-kio-s">Karten suchen</label><input id="rk-kio-s" type="search" name="s" placeholder="Karten suchen" value="<?php echo esc_attr( $q ); ?>"><input type="hidden" name="post_type" value="product"><button type="submit" aria-label="Suchen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></button>';
+ g.insertBefore(s,g.firstChild);
+}
+var f=m.querySelector(':scope>form.rk-filters');
+if(f){
+ var p=document.createElement('div');p.className='rk-kio-price';
+ p.innerHTML='<span class="rk-filters__label screen-reader-text">Preis</span><div class="rk-kio-pr"><input type="number" min="0" step="1" name="min_price" placeholder="0 €" aria-label="Mindestpreis" value="<?php echo esc_attr( $min ); ?>"><input type="number" min="0" step="1" name="max_price" placeholder="100 €" aria-label="Höchstpreis" value="<?php echo esc_attr( $max ); ?>"><button type="submit">OK</button></div><small>Preis von bis in Euro</small>';
+ f.insertBefore(p,f.firstChild);
+ f.querySelectorAll('input[name=min_price],input[name=max_price]').forEach(function(i){if(!i.value)i.addEventListener('focus',function(){},{once:true});});
+ f.addEventListener('submit',function(){f.querySelectorAll('input[name=min_price],input[name=max_price]').forEach(function(i){if(!i.value)i.disabled=true;});});
+}
+var seo=m.querySelector(':scope>.rk-seo-text');
+if(seo){
+ var h=seo.querySelector('h2');var t=h?h.textContent:'Mehr Infos';
+ var b=document.createElement('button');b.type='button';b.className='rk-kio-mehr';b.setAttribute('aria-expanded','false');b.innerHTML='<span></span><span aria-hidden="true">+</span>';b.firstChild.textContent=t;
+ seo.insertBefore(b,seo.firstChild);seo.classList.add('rk-zu');
+ b.addEventListener('click',function(){var zu=seo.classList.toggle('rk-zu');b.setAttribute('aria-expanded',zu?'false':'true');b.lastChild.textContent=zu?'+':'–';});
+}
+})();
+</script>
+	<?php
+}, 99 );
+
+/* Admin Schalter */
+add_action( 'admin_menu', function () {
+	add_submenu_page( 'woocommerce', 'Shop Design', 'Shop Design', 'manage_woocommerce', 'rk-shop-design', 'rk_kio_admin' );
+}, 99 );
+
+function rk_kio_admin() {
+	if ( isset( $_POST['rk_kio_set'] ) && check_admin_referer( 'rk_kio' ) ) {
+		update_option( 'rk_kio_on', '1' === $_POST['rk_kio_set'] ? '1' : '0' ); // phpcs:ignore
+		if ( function_exists( 'do_action' ) ) {
+			do_action( 'litespeed_purge_all' );
+		}
+		echo '<div class="notice notice-success"><p>Gespeichert. Cache geleert.</p></div>';
+	}
+	$on  = '1' === get_option( 'rk_kio_on', '0' );
+	$cat = get_term_link( 'nfl', 'product_cat' );
+	$cat = is_wp_error( $cat ) ? home_url( '/' ) : $cat;
+	?>
+	<div class="wrap">
+		<h1>Shop Design</h1>
+		<p>Aktiv für alle Besucher: <strong><?php echo $on ? 'Neues Design (hell, Kiosko Stil)' : 'Altes Design (dunkel)'; ?></strong></p>
+		<p>Das alte Design bleibt komplett erhalten. Das Theme wird nicht verändert, das neue Design liegt nur als Schicht darüber. Ausschalten bringt sofort alles zurück.</p>
+		<p>
+			<a class="button" target="_blank" href="<?php echo esc_url( add_query_arg( 'rk_design', 'neu', $cat ) ); ?>">Vorschau neu</a>
+			<a class="button" target="_blank" href="<?php echo esc_url( add_query_arg( 'rk_design', 'alt', $cat ) ); ?>">Vorschau alt</a>
+		</p>
+		<form method="post">
+			<?php wp_nonce_field( 'rk_kio' ); ?>
+			<input type="hidden" name="rk_kio_set" value="<?php echo $on ? '0' : '1'; ?>">
+			<button class="button button-primary"><?php echo $on ? 'Zurück zum alten Design' : 'Neues Design für alle einschalten'; ?></button>
+		</form>
+	</div>
+	<?php
+}
