@@ -2973,8 +2973,10 @@ RK_PDP
  * eckig mit leicht runden Ecken, bündig mit dem Titel; beim Drüberfahren rot gefüllt. */
 add_action( 'wp_head', function () {
 	echo '<style id="rk-kt-btn">'
-		. '.rk-kt-buy{justify-content:space-between!important;padding:0!important;margin-left:0!important;margin-right:0!important}'
-		. '.rk-kt-buy .wp-block-woocommerce-product-button{margin:0!important;padding:0!important}'
+		. '.rk-kt-buy{display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:8px!important;flex-wrap:nowrap!important;padding:0!important;margin-left:0!important;margin-right:0!important}'
+		. '.rk-kt-buy>*{width:100%!important;max-width:none!important}'
+		. '.rk-kt-buy .wp-block-woocommerce-product-button{margin:0!important;padding:0!important;display:block!important}'
+		. '.rk-kt-buy .wp-block-button__link,.rk-kt-buy .wc-block-components-product-button__button{width:100%!important;justify-content:center!important;min-height:40px!important}'
 		. '.rk-kt-buy .wp-block-button__link,.rk-kt-buy .wc-block-components-product-button__button{background:#fff!important;color:#d40000!important;border:2px solid #d40000!important;border-radius:6px!important;box-shadow:none!important;font-weight:700!important;margin:0!important;box-sizing:border-box;transition:background .15s,color .15s}'
 		. '.rk-kt-buy .wp-block-button__link:hover,.rk-kt-buy .wc-block-components-product-button__button:hover,.rk-kt-buy .wp-block-button__link:focus-visible,.rk-kt-buy .wc-block-components-product-button__button:focus-visible{background:#d40000!important;color:#fff!important;border-color:#d40000!important}'
 		. '</style>'; // phpcs:ignore
