@@ -956,6 +956,12 @@ body.rk-kio main>form.rk-filters{align-items:stretch!important}
 body.rk-kio .rk-kio-price,body.rk-kio .rk-kio-search{width:100%;min-width:0}
 body.rk-kio .rk-kio-pr input,body.rk-kio .rk-kio-search input{flex:1 1 0;min-width:0!important;width:auto!important;height:44px;padding:0 12px;font-size:14px;box-sizing:border-box;border:1px solid #cfcfcf}
 body.rk-kio .rk-kio-search button,body.rk-kio .rk-kio-price button{flex:0 0 auto;color:#fff!important;background:#111!important}
+body.rk-kio .wc-block-product-template .wc-block-components-product-image img{border:0!important;outline:0!important;border-radius:0!important}
+body.rk-kio .wc-block-product-template .wp-block-post-title{min-height:0!important;padding:0!important}
+body.rk-kio .wc-block-product-template .wp-block-woocommerce-product-price{margin:2px 0 0!important;padding:0!important}
+body.rk-kio .wc-block-product-template .wc-block-components-product-price{font-family:var(--wp--preset--font-family--display)!important;font-size:19px!important;letter-spacing:.01em}
+body.rk-light header.wp-block-template-part form{background:#f4f4f2!important;border-color:#cfcfcf!important}
+body.rk-light header.wp-block-template-part form button{background:#111!important;color:#fff!important}
 body.rk-kio .wc-block-product-results-count p{font-size:13px;color:#5c5c5c;margin:6px 0 0}
 body.rk-kio main.wp-block-group{display:grid!important;grid-template-columns:260px minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto 1fr auto;column-gap:48px;max-width:1280px;margin:0 auto!important;padding:0 32px!important;align-items:start}
 body.rk-kio main.wp-block-group>*{grid-column:1/-1;max-width:none!important;margin-left:0!important;margin-right:0!important;width:auto!important}
