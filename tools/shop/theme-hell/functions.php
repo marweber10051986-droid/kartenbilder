@@ -693,7 +693,7 @@ add_filter( 'render_block', function ( $content, $block ) {
 
 add_action( 'woocommerce_single_product_summary', function () {
 	$s = rk_ebay_stats();
-	echo rk_ebay_css() . '<div class="rk-ebp"><span class="rk-eb__stars" aria-hidden="true">★★★★★</span><span>' . (int) $s['quote'] . ' % positive Bewertungen auf <a href="' . esc_url( $s['profil'] ) . '" target="_blank" rel="noopener">eBay</a>, raus innerhalb von 1 Werktag</span></div>'; // phpcs:ignore
+	echo rk_ebay_css() . '<div class="rk-ebp"><span class="rk-eb__stars" aria-hidden="true">★★★★★</span><span>' . (int) $s['quote'] . ' % positive Bewertungen auf <a href="' . esc_url( $s['profil'] ) . '" target="_blank" rel="noopener">eBay</a>, Versand an einem Werktag</span></div>'; // phpcs:ignore
 }, 35 );
 
 /* Direkt unter dem Preis: Mengenrabatt (wieder seit 03.12.2026) und Gratisversand ab 70 € */
@@ -1042,7 +1042,7 @@ add_filter( 'render_block', function ( $content, $block ) {
 	if ( empty( $block['blockName'] ) || ! in_array( $block['blockName'], array( 'woocommerce/cart', 'woocommerce/checkout' ), true ) ) {
 		return $content;
 	}
-	$note = '<div class="rk-dl" style="margin:0 0 22px;padding:14px 18px;border:1px solid rgba(255,255,255,.2);background:#0b0b0b;color:#fff;font-size:15px;line-height:1.5"><b style="color:var(--rk-red,#ff3b30);font-family:var(--rk-mono,monospace);font-size:12px;letter-spacing:.08em;text-transform:uppercase;display:block;margin-bottom:4px">Lieferung</b>Wir verschicken innerhalb von 1 Werktag. Die Sendungsnummer bekommst du per E Mail. Zustellung in Deutschland meist in 1 bis 3 Werktagen, Versand 1,10 € pro Bestellung, ab 70 € Warenwert kostenlos.</div>';
+	$note = '<div class="rk-dl" style="margin:0 0 22px;padding:14px 18px;border:1px solid rgba(255,255,255,.2);background:#0b0b0b;color:#fff;font-size:15px;line-height:1.5"><b style="color:var(--rk-red,#ff3b30);font-family:var(--rk-mono,monospace);font-size:12px;letter-spacing:.08em;text-transform:uppercase;display:block;margin-bottom:4px">Lieferung</b>Versand an einem Werktag. Die Sendungsnummer bekommst du per E Mail. Zustellung in Deutschland meist in 1 bis 3 Werktagen, Versand 1,10 € pro Bestellung, ab 70 € Warenwert kostenlos.</div>';
 	return $note . $content;
 }, 20, 2 ); /* nach WooCommerce, sonst klaut der Hinweis das data-block-name der Kasse */
 
@@ -2823,7 +2823,7 @@ function rk_pdp_compact( $content ) {
 	$perks = '<ul class="rk-pdp__perks">'
 		. '<li><b>bis ' . (int) $top . ' %</b><span>Mengenrabatt</span></li>'
 		. '<li><b>1,10 €</b><span>Versand DE</span></li>'
-		. '<li><b>1 Werktag</b><span>bis zum Versand</span></li>'
+		. '<li><b>Versand</b><span>an einem Werktag</span></li>'
 		. '<li><b>' . $quote . ' %</b><span>positiv auf eBay</span></li>'
 		. '</ul>';
 
@@ -2857,7 +2857,7 @@ function rk_pdp_compact( $content ) {
 		. '<li><span>EU, versichert</span><b>14,49 €</b></li>'
 		. '<li><span>Ab 70 € in Deutschland</span><b>gratis</b></li>'
 		. '</ul>'
-		. '<p>Penny Sleeve und Toploader im gepolsterten Umschlag, raus innerhalb von 1 Werktag.</p>'
+		. '<p>Penny Sleeve, Team Bag oder Toploader im gepolsterten Umschlag, Versand an einem Werktag.</p>'
 		. ( $steps ? '<ul class="rk-pdp__tiers">' . $steps . '</ul><p class="rk-pdp__note">Rabatt wird im Warenkorb automatisch abgezogen. <a href="' . esc_url( $shop ) . '">Mehr Karten ansehen</a></p>' : '' )
 		. '</div></details>';
 	$acc .= '<details class="rk-pdp__d"><summary>Du hast die Karte auch?</summary><div class="rk-pdp__in rk-pdp__txt">'
@@ -3139,7 +3139,7 @@ add_shortcode( 'rk_home', function () {
 		return '';
 	}
 	$nl = shortcode_exists( 'rookie_newsletter' ) ? do_shortcode( '[rookie_newsletter]' ) : '';
-	$cache = get_transient( 'rk_home_html_v3' );
+	$cache = get_transient( 'rk_home_html_v4' );
 	if ( false !== $cache ) {
 		return str_replace( '%%RK_NL%%', $nl, $cache );
 	}
@@ -3149,7 +3149,9 @@ add_shortcode( 'rk_home', function () {
 	$count = (int) wp_count_posts( 'product' )->publish;
 
 	/* Hero: drei der wertvollsten Karten im Fächer */
-	$hero = rk_home_products( array( 'posts_per_page' => 3, 'orderby' => 'meta_value_num', 'meta_key' => '_price', 'order' => 'DESC' ) );
+	$hero = array_slice( array_values( array_filter( rk_home_products( array( 'posts_per_page' => 8, 'orderby' => 'meta_value_num', 'meta_key' => '_price', 'order' => 'DESC' ) ), function ( $id ) {
+		return ! preg_match( '/Raging Bills/i', get_the_title( $id ) );
+	} ) ), 0, 3 );
 	$fan  = '';
 	foreach ( $hero as $i => $id ) {
 		$fan .= '<a class="rk-h-fan__c rk-h-fan__c--' . $i . '" href="' . esc_url( get_permalink( $id ) ) . '">' . get_the_post_thumbnail( $id, 'woocommerce_single', array( 'loading' => 0 === $i ? 'eager' : 'lazy', 'fetchpriority' => 0 === $i ? 'high' : 'auto', 'alt' => esc_attr( get_the_title( $id ) ) ) ) . '</a>';
@@ -3159,9 +3161,9 @@ add_shortcode( 'rk_home', function () {
 	$o .= '<section class="rk-h-hero"><div class="rk-h-wrap rk-h-hero__in"><div class="rk-h-hero__txt">'
 		. '<p class="rk-h-kick">Sports Trading Card Singles</p>'
 		. '<h1 class="rk-h-h1">Sportkarten und Pokémon Karten einzeln kaufen</h1>'
-		. '<p class="rk-h-lead">Über ' . number_format_i18n( floor( $count / 100 ) * 100 ) . ' Einzelkarten aus NFL, NBA, Fußball, MLB und Pokémon. Jede Karte echt gescannt, Versand ab 1,10 €, raus in 1 Werktag.</p>'
+		. '<p class="rk-h-lead">Über ' . number_format_i18n( floor( $count / 100 ) * 100 ) . ' Einzelkarten aus NFL, NBA, Fußball, MLB und Pokémon. Jede Karte echt gescannt, Versand ab 1,10 € und an einem Werktag.</p>'
 		. '<div class="rk-h-btns"><a class="rk-h-btn rk-h-btn--red" href="#neu">Neu eingetroffen</a><a class="rk-h-btn rk-h-btn--ghost" href="' . esc_url( $shop ) . '">Alle Karten</a></div>'
-		. '<ul class="rk-h-hero__facts"><li><b>100 %</b> positive eBay Bewertungen</li><li><b>bis 20 %</b> Mengenrabatt</li><li><b>1 Werktag</b> bis zum Versand</li></ul>'
+		. '<ul class="rk-h-hero__facts"><li><b>100 %</b> positive eBay Bewertungen</li><li><b>bis 20 %</b> Mengenrabatt</li><li><b>Versand</b> an einem Werktag</li></ul>'
 		. '</div><div class="rk-h-fan">' . $fan . '</div></div></section>';
 
 	/* Aktuelle Rabatte */
@@ -3178,10 +3180,14 @@ add_shortcode( 'rk_home', function () {
 		. '</div></div></section>';
 
 	/* Neu eingetroffen */
-	$o .= '<div id="neu"></div>' . rk_home_row( 'Neu eingetroffen', rk_home_products( array( 'posts_per_page' => 14, 'orderby' => 'date', 'order' => 'DESC' ) ), add_query_arg( 'orderby', 'date', $shop ), 'Alle neuen Karten', 'Frisch gescannt und sofort versandbereit.' );
+	$neu = '';
+	foreach ( rk_home_products( array( 'posts_per_page' => 10, 'orderby' => 'date', 'order' => 'DESC' ) ) as $id ) {
+		$neu .= rk_home_card( $id );
+	}
+	$o .= '<section class="rk-h-sec" id="neu"><div class="rk-h-wrap"><div class="rk-h-row__head"><div><h2 class="rk-h-h2">Neu eingetroffen</h2><p class="rk-h-sub">Frisch gescannt und sofort versandbereit.</p></div><div class="rk-h-row__nav"><a class="rk-h-more" href="' . esc_url( add_query_arg( 'orderby', 'date', $shop ) ) . '">Alle neuen Karten</a></div></div><ul class="rk-h-grid">' . $neu . '</ul></div></section>';
 
 	/* Ligen */
-	$ligen = array( 'nfl' => array( 'NFL', 'Football' ), 'nba' => array( 'NBA', 'Basketball' ), 'fussball' => array( 'Fußball', 'Bundesliga und Champions League' ), 'mlb' => array( 'MLB', 'Baseball' ), 'pokemon' => array( 'Pokémon', 'TCG Singles' ) );
+	$ligen = array( 'nfl' => array( 'NFL', 'Football' ), 'nba' => array( 'NBA', 'Basketball' ), 'fussball' => array( 'Fußball', 'Bundesliga' ), 'mlb' => array( 'MLB', 'Baseball' ), 'pokemon' => array( 'Pokémon', 'TCG Singles' ) );
 	$tiles = '';
 	foreach ( $ligen as $slug => $l ) {
 		$t = get_term_by( 'slug', $slug, 'product_cat' );
@@ -3206,9 +3212,9 @@ add_shortcode( 'rk_home', function () {
 	/* Warum Rookie Business */
 	$usp = array(
 		array( 'scan', 'Echte Scans statt Stockfotos', 'Du siehst Vorder und Rückseite genau der Karte, die du bekommst. Ecken, Kanten und Zentrierung prüfst du selbst.' ),
-		array( 'truck', 'Versand ab 1,10 €', 'Ein Preis pro Bestellung, egal wie viele Karten. Ab 70 € kostenlos, raus innerhalb von 1 Werktag.' ),
+		array( 'truck', 'Versand ab 1,10 €', 'Ein Preis pro Bestellung, egal wie viele Karten. Ab 70 € kostenlos, Versand an einem Werktag.' ),
 		array( 'tag', 'Mengenrabatt bis 20 %', 'Ab 5 Karten 5 %, ab 10 Karten 10 %, ab 15 Karten 20 %. Automatisch im Warenkorb.' ),
-		array( 'box', 'Sicher verpackt', 'Penny Sleeve und Toploader im gepolsterten Umschlag. So kommt jede Karte an, wie sie losging.' ),
+		array( 'box', 'Sicher verpackt', 'Penny Sleeve, Team Bag oder Toploader im gepolsterten Umschlag. So kommt jede Karte an, wie sie losging.' ),
 		array( 'star', '100 % positiv auf eBay', 'Seit ' . (int) ( rk_ebay_stats()['seit'] ?? 2020 ) . ' verkaufen wir Karten auf eBay, ohne eine einzige negative Bewertung.' ),
 		array( 'heart', 'Vom Sammler, nicht vom Konzern', 'Rookie Business ist ein kleiner Shop aus Brilon. Fragen beantwortet der, der die Karten auch scannt.' ),
 	);
@@ -3234,7 +3240,7 @@ add_shortcode( 'rk_home', function () {
 	/* Über den Shop, SEO Text */
 	$o .= '<section class="rk-h-sec rk-h-about"><div class="rk-h-wrap rk-h-about__in"><div class="rk-h-about__img"><img src="' . esc_url( get_theme_file_uri( 'assets/img/marcel.webp' ) ) . '" alt="Marcel Weber von Rookie Business" width="200" height="200" loading="lazy"></div><div>'
 		. '<p class="rk-h-kick">Über den Shop</p><h2 class="rk-h-h2">Dein Trading Card Shop für Einzelkarten</h2>'
-		. '<p>Rookie Business ist ein Online Shop für Sportkarten und Pokémon Karten aus Brilon im Sauerland. Hinter dem Shop steht Marcel, selbst Sammler und seit Jahren im Kartenbusiness. Statt ganze Boxen zu kaufen, findest du hier genau die Karte, die dir in der Sammlung fehlt.</p>'
+		. '<p>Rookie Business ist ein Online Shop für Sportkarten und Pokémon Karten. Hinter dem Shop steht Marcel, selbst Sammler und seit Jahren im Kartenbusiness. Statt ganze Boxen zu kaufen, findest du hier genau die Karte, die dir in der Sammlung fehlt.</p>'
 		. '<p>Im Sortiment sind Football Karten der NFL, Basketball Karten der NBA, Fußball Sammelkarten aus Bundesliga und Champions League, Baseball Karten der MLB und Pokémon Karten. Du findest <a href="' . esc_url( home_url( '/ratgeber/was-ist-eine-rookie-card/' ) ) . '">Rookie Cards</a>, <a href="' . esc_url( home_url( '/ratgeber/parallels-refractors-numbered-karten/' ) ) . '">Refractors, Parallels und nummerierte Karten</a> sowie Inserts aus Topps Chrome, Topps Flagship, Panini Prizm, Mosaic, Donruss und Select.</p>'
 		. '<p>Jede Karte wird einzeln gescannt und mit Vorder und Rückseite gezeigt, damit du den Zustand selbst beurteilen kannst. Bezahlt wird sicher über PayPal, verschickt wird schnell und gut geschützt.</p>'
 		. '</div></div></section>';
@@ -3246,12 +3252,15 @@ add_shortcode( 'rk_home', function () {
 			return strtotime( $b->post_date ) <=> strtotime( $a->post_date );
 		} );
 		$rg = '';
-		foreach ( array_slice( $kids, 0, 3 ) as $k ) {
-			$img = get_the_post_thumbnail( $k, 'medium_large', array( 'loading' => 'lazy', 'alt' => esc_attr( get_the_title( $k ) ) ) );
-			$rg .= '<a class="rk-h-post" href="' . esc_url( get_permalink( $k ) ) . '"><span class="rk-h-post__img">' . $img . '</span><span class="rk-h-post__d">' . esc_html( get_the_modified_date( 'd.m.Y', $k ) ) . '</span><b>' . esc_html( get_the_title( $k ) ) . '</b></a>';
+		foreach ( array_slice( $kids, 0, 6 ) as $k ) {
+			$ex = has_excerpt( $k ) ? get_the_excerpt( $k ) : wp_strip_all_tags( get_post_field( 'post_content', $k ) );
+			$ex = wp_trim_words( preg_replace( '/\s+/', ' ', $ex ), 22 );
+			$tag = function_exists( 'rk_rg_tag' ) ? rk_rg_tag( $k->post_name ) : 'Ratgeber';
+			$min = function_exists( 'rk_rg_minutes' ) ? rk_rg_minutes( $k->ID ) : 3;
+			$rg .= '<a class="rk-h-post" href="' . esc_url( get_permalink( $k ) ) . '"><span class="rk-h-post__meta"><span class="rk-h-post__tag">' . esc_html( $tag ) . '</span>' . (int) $min . ' Min Lesezeit</span><b>' . esc_html( get_the_title( $k ) ) . '</b><span class="rk-h-post__ex">' . esc_html( $ex ) . '</span><span class="rk-h-post__go">Weiterlesen →</span></a>';
 		}
 		if ( $rg ) {
-			$o .= '<section class="rk-h-sec"><div class="rk-h-wrap"><p class="rk-h-kick rk-h-center">Ratgeber</p><h2 class="rk-h-h2 rk-h-center">Wissen für Sammler</h2><div class="rk-h-posts">' . $rg . '</div><p class="rk-h-center"><a class="rk-h-more" href="' . esc_url( home_url( '/ratgeber/' ) ) . '">Alle Ratgeber</a></p></div></section>';
+			$o .= '<section class="rk-h-sec rk-h-rg"><div class="rk-h-wrap"><div class="rk-h-row__head"><div><p class="rk-h-kick">Ratgeber</p><h2 class="rk-h-h2">Wissen für Sammler</h2><p class="rk-h-sub">Kurz erklärt: Rookie Cards, Parallels, Zustand, Graden und Checklisten.</p></div><div class="rk-h-row__nav"><a class="rk-h-more" href="' . esc_url( home_url( '/ratgeber/' ) ) . '">Alle Ratgeber</a></div></div><div class="rk-h-posts">' . $rg . '</div></div></section>';
 		}
 	}
 
@@ -3263,10 +3272,10 @@ add_shortcode( 'rk_home', function () {
 	/* FAQ */
 	$faq = array(
 		array( 'Wie viel kostet der Versand?', 'In Deutschland 1,10 € pro Bestellung im gepolsterten Umschlag, egal wie viele Karten. Versichert mit Sendungsnummer kostet es 7,69 €, in die EU 14,49 €. Ab 70 € Warenwert ist der Versand in Deutschland kostenlos.' ),
-		array( 'Wie schnell wird meine Bestellung verschickt?', 'Bestellungen gehen innerhalb von 1 Werktag raus.' ),
+		array( 'Wie schnell wird meine Bestellung verschickt?', 'Wir verschicken an einem Werktag.' ),
 		array( 'Wie funktioniert der Mengenrabatt?', 'Ab 5 Karten gibt es 5 %, ab 10 Karten 10 % und ab 15 Karten 20 % Rabatt. Der Rabatt wird im Warenkorb automatisch abgezogen und ist nicht mit dem Newsletter Gutschein kombinierbar.' ),
 		array( 'Sind die Bilder echte Fotos der Karten?', 'Ja. Jede Karte wird einzeln gescannt, du siehst Vorder und Rückseite genau der Karte, die du bekommst. Scanlinien oder Staub auf den Bildern kommen vom Scanner, nicht von der Karte.' ),
-		array( 'Wie werden die Karten verpackt?', 'Jede Karte kommt in Penny Sleeve und Toploader im gepolsterten Umschlag. Karten aus der 80 Cent Wühlkiste kommen in Penny Sleeve und Team Bag.' ),
+		array( 'Wie werden die Karten verpackt?', 'Jede Karte kommt je nach Karte in Penny Sleeve, Team Bag oder Toploader im gepolsterten Umschlag.' ),
 		array( 'Wie kann ich bezahlen?', 'Über PayPal, mit Debit und Kreditkarte, Apple Pay oder Google Pay. Die Zahlung läuft sicher über PayPal.' ),
 		array( 'Kauft ihr auch Karten an?', 'Ja, wir kaufen Sportkarten und Pokémon Karten an, auch einzelne Karten. Schick uns Fotos und deinen Wunschpreis über die Seite Karten verkaufen.' ),
 	);
@@ -3280,7 +3289,7 @@ add_shortcode( 'rk_home', function () {
 		. '<script type="application/ld+json">' . wp_json_encode( array( '@context' => 'https://schema.org', '@type' => 'FAQPage', 'mainEntity' => $ld ), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) . '</script></section>';
 
 	/* Service Leiste */
-	$svc = array( array( 'truck', 'Schneller Versand', 'raus in 1 Werktag' ), array( 'box', 'Sicher verpackt', 'Sleeve und Toploader' ), array( 'shield', 'Sicher bezahlen', 'über PayPal' ), array( 'back', '14 Tage Widerruf', 'ganz unkompliziert' ) );
+	$svc = array( array( 'truck', 'Schneller Versand', 'an einem Werktag' ), array( 'box', 'Sicher verpackt', 'Sleeve, Team Bag oder Toploader' ), array( 'shield', 'Sicher bezahlen', 'über PayPal' ), array( 'back', '14 Tage Widerruf', 'ganz unkompliziert' ) );
 	$s   = '';
 	foreach ( $svc as $x ) {
 		$s .= '<li><span class="rk-h-svc__ic">' . rk_home_ico( $x[0] ) . '</span><span><b>' . esc_html( $x[1] ) . '</b>' . esc_html( $x[2] ) . '</span></li>';
@@ -3289,7 +3298,7 @@ add_shortcode( 'rk_home', function () {
 
 	$o .= '</div><script>document.querySelectorAll(".rk-h-sec").forEach(function(s){var t=s.querySelector(".rk-h-track");if(!t)return;s.querySelectorAll(".rk-h-arrow").forEach(function(b){b.addEventListener("click",function(){t.scrollBy({left:(+b.dataset.dir)*t.clientWidth*0.85,behavior:"smooth"});});});});</script>';
 
-	set_transient( 'rk_home_html_v3', $o, 30 * MINUTE_IN_SECONDS );
+	set_transient( 'rk_home_html_v4', $o, 30 * MINUTE_IN_SECONDS );
 	return str_replace( '%%RK_NL%%', $nl, $o );
 } );
 
@@ -3357,6 +3366,7 @@ a.rk-h-deal:hover{transform:translateY(-3px);box-shadow:0 12px 28px rgba(0,0,0,.
 .rk-h-track{list-style:none;margin:0;padding:0 0 8px;display:grid;grid-auto-flow:column;grid-auto-columns:calc((100% - 4*16px)/5);gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .rk-h-track::-webkit-scrollbar{display:none}
 .rk-h-card{scroll-snap-align:start}
+.rk-h-grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,1fr);gap:28px 16px}
 .rk-h-card a{display:flex;flex-direction:column;height:100%;text-decoration:none!important}
 .rk-h-card__pic{position:relative;display:flex;align-items:center;justify-content:center;background:var(--h-soft);border-radius:10px;aspect-ratio:1/1;padding:14px;box-sizing:border-box;transition:background .2s}
 .rk-h-card__pic img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;filter:drop-shadow(0 6px 10px rgba(0,0,0,.15));transition:transform .25s}
@@ -3400,13 +3410,14 @@ a.rk-h-deal:hover{transform:translateY(-3px);box-shadow:0 12px 28px rgba(0,0,0,.
 .rk-h-about p{font-size:15px;line-height:1.7;color:#333;margin:12px 0 0}
 .rk-h-about a{color:var(--h-red);text-decoration:underline}
 /* Ratgeber */
-.rk-h-posts{display:grid;grid-template-columns:repeat(3,1fr);gap:22px;margin:28px 0 22px}
-.rk-h-post{text-decoration:none!important;display:flex;flex-direction:column;gap:6px}
-.rk-h-post__img{display:block;border-radius:10px;overflow:hidden;aspect-ratio:16/10;background:var(--h-soft)}
-.rk-h-post__img img{width:100%;height:100%;object-fit:cover;transition:transform .3s}
-.rk-h-post:hover .rk-h-post__img img{transform:scale(1.04)}
-.rk-h-post__d{font-size:12px;color:var(--h-mute);margin-top:6px}
-.rk-h-post b{font-family:Oswald,sans-serif;font-size:20px;font-weight:500;line-height:1.2}
+.rk-h-posts{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.rk-h-post{text-decoration:none!important;display:flex;flex-direction:column;gap:10px;background:#fff;border:1px solid var(--h-line);border-radius:12px;padding:22px;transition:border-color .18s,box-shadow .18s,transform .18s}
+.rk-h-post:hover{border-color:var(--h-red);box-shadow:0 12px 28px rgba(0,0,0,.07);transform:translateY(-2px)}
+.rk-h-post__meta{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--h-mute)}
+.rk-h-post__tag{background:#fbeeee;color:var(--h-red);font-weight:700;font-size:11px;letter-spacing:.06em;text-transform:uppercase;padding:4px 9px;border-radius:999px}
+.rk-h-post b{font-family:Oswald,sans-serif;font-size:20px;font-weight:500;line-height:1.2;color:var(--h-ink)}
+.rk-h-post__ex{font-size:14px;line-height:1.55;color:#555}
+.rk-h-post__go{margin-top:auto;font-size:13px;font-weight:700;color:var(--h-red)}
 /* Newsletter */
 .rk-h-nl{background:#fbeeee;padding:64px 0;margin-top:80px}
 .rk-h-nl__in{display:grid;grid-template-columns:1fr 1fr;gap:40px;align-items:center}
@@ -3438,6 +3449,7 @@ a.rk-h-deal:hover{transform:translateY(-3px);box-shadow:0 12px 28px rgba(0,0,0,.
 .rk-h-svc__ic{width:40px;height:40px;border-radius:50%;background:#fff;display:grid;place-items:center;color:var(--h-red);flex:none}
 .rk-h-svc__ic svg{width:20px;height:20px}
 @media(max-width:1000px){
+.rk-h-grid{grid-template-columns:repeat(3,1fr)}
 .rk-h-hero__in{grid-template-columns:1fr;min-height:0}
 .rk-h-fan{height:330px}
 .rk-h-deals__grid{grid-template-columns:1fr 1fr}
@@ -3448,6 +3460,7 @@ a.rk-h-deal:hover{transform:translateY(-3px);box-shadow:0 12px 28px rgba(0,0,0,.
 .rk-h-svc ul{grid-template-columns:1fr 1fr}
 }
 @media(max-width:640px){
+.rk-h-grid{grid-template-columns:1fr 1fr}
 .rk-h-sec{padding-top:52px}
 .rk-h-deals__grid,.rk-h-usp,.rk-h-revs,.rk-h-posts{grid-template-columns:1fr}
 .rk-h-track{grid-auto-columns:46%}
@@ -3556,3 +3569,33 @@ body.page .wp-block-post-title:has(+ * .rk-sv),body.page main .wp-block-post-tit
 RKSV
 	. '</style><script>document.addEventListener("change",function(e){var i=e.target;if(i.matches&&i.matches(".rk-ak__drop input[type=file]")){var t=i.closest(".rk-ak__drop").querySelector(".rk-ak__dropt b");if(t)t.textContent=i.files.length?i.files.length+" Foto"+(i.files.length>1?"s":"")+" ausgewählt":"Fotos hochladen *";}});</script>'; // phpcs:ignore
 }, 1006 );
+
+/* Shop Seite: kurzer Ratgeber Text zu Einzelkarten unter dem Raster (11.12.2026) */
+add_filter( 'render_block_woocommerce/product-collection', function ( $content, $block ) {
+	if ( is_admin() || ! function_exists( 'is_shop' ) || ! is_shop() || is_paged() || empty( $block['attrs']['query']['inherit'] ) ) {
+		return $content;
+	}
+	$rg  = home_url( '/ratgeber/' );
+	$box = '<section class="rk-shoptxt"><h2>Einzelkarten kaufen: so findest du die richtige Karte</h2><div class="rk-shoptxt__grid">'
+		. '<div><b>Gezielt suchen</b><p>Tipp Spieler, Set oder Kartennummer in die Suche, zum Beispiel „Jeanty Mosaic“ oder „#302“. Links grenzt du mit Sportart, Mannschaft, Position, Kartenart und Preis weiter ein.</p></div>'
+		. '<div><b>Base, Parallel oder Insert?</b><p>Base ist die Grundversion einer Karte. Parallels zeigen dasselbe Motiv in anderer Farbe oder als Refractor und sind oft nummeriert, etwa /99. Inserts sind eigene Serien mit eigenem Design. <a href="' . esc_url( $rg . 'parallels-refractors-numbered-karten/' ) . '">Mehr dazu</a></p></div>'
+		. '<div><b>Rookie Cards erkennen</b><p>Eine Rookie Card stammt aus dem ersten Jahr eines Spielers und trägt meist das RC Logo. Bei uns steht „Rookie“ direkt im Titel. <a href="' . esc_url( $rg . 'was-ist-eine-rookie-card/' ) . '">Was ist eine Rookie Card?</a></p></div>'
+		. '<div><b>Zustand selbst prüfen</b><p>Auf den Scans siehst du Ecken, Kanten, Oberfläche und Zentrierung. Willst du eine Karte graden lassen, lohnt der genaue Blick auf die Rückseite. <a href="' . esc_url( $rg . 'kartenzustand-near-mint-bis-played/' ) . '">Zustand erklärt</a></p></div>'
+		. '</div></section>';
+	return $content . $box;
+}, 20, 2 );
+add_action( 'wp_head', function () {
+	if ( ! function_exists( 'is_shop' ) || ! is_shop() ) {
+		return;
+	}
+	echo '<style id="rk-shoptxt">.rk-shoptxt{margin:56px 0 10px;padding:32px;background:#f5f3ef;border-radius:14px}.rk-shoptxt h2{font-family:Oswald,sans-serif;font-weight:500;font-size:24px;margin:0 0 18px}.rk-shoptxt__grid{display:grid;grid-template-columns:repeat(4,1fr);gap:24px}.rk-shoptxt b{display:block;font-size:15px;margin-bottom:6px}.rk-shoptxt p{font-size:14px;line-height:1.6;color:#444;margin:0}.rk-shoptxt a{color:#d40000}@media(max-width:900px){.rk-shoptxt__grid{grid-template-columns:1fr 1fr}}@media(max-width:600px){.rk-shoptxt{padding:22px}.rk-shoptxt__grid{grid-template-columns:1fr}}</style>'; // phpcs:ignore
+}, 1007 );
+
+/* Kartenraster: Karte im Warenkorb, Button bleibt rot gefüllt mit Haken (11.12.2026) */
+add_action( 'wp_footer', function () {
+	if ( ! function_exists( 'is_shop' ) || ! ( is_shop() || is_product_taxonomy() || is_search() || is_front_page() ) ) {
+		return;
+	}
+	echo '<style id="rk-incart">.rk-kt-buy .rk-in-cart{background:#d40000!important;color:#fff!important;border-color:#d40000!important}.rk-kt-buy .rk-in-cart::before{-webkit-mask-image:none!important;mask-image:none!important;background:none!important;content:"✓"!important;width:auto!important;flex:none!important;font-weight:800}</style>'
+		. '<script>(function(){function mark(){document.querySelectorAll(".rk-kt-buy .wc-block-components-product-button__button").forEach(function(b){b.classList.toggle("rk-in-cart",/im Warenkorb/i.test(b.textContent));});}mark();new MutationObserver(mark).observe(document.body,{subtree:true,childList:true,characterData:true});})();</script>'; // phpcs:ignore
+}, 50 );
