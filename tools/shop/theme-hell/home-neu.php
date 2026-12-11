@@ -449,6 +449,8 @@ add_action( 'wp_head', function () {
 		return;
 	}
 	echo '<style id="rk-sv">' . <<<'RKSV'
+body.page .wp-block-post-title:has(+ * .rk-sv),body.page main .wp-block-post-title{display:none!important}
+.rk-sv{width:100vw;max-width:100vw!important;margin-left:calc(50% - 50vw)!important;margin-right:calc(50% - 50vw)!important}
 .rk-sv{--s-red:#d40000;--s-ink:#111;--s-mute:#666;--s-line:#e5e5e5;--s-soft:#f5f3ef;font-family:Roboto,system-ui,sans-serif;color:var(--s-ink)}
 .rk-sv__wrap{max-width:1100px;margin:0 auto;padding:0 24px;box-sizing:border-box}
 .rk-sv__sec{padding:64px 0 0}
