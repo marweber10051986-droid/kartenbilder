@@ -946,6 +946,17 @@ add_action( 'wp_head', function () {
 <style id="rk-kio-css">
 body.rk-light{--wp--preset--color--ink:#ffffff;--wp--preset--color--panel:#f4f4f2;--wp--preset--color--line:#e3e3e3;--wp--preset--color--muted:#5c5c5c;--wp--preset--color--paper:#111111;--wp--preset--color--signal:#d40000;background:#fff;color:#111}
 body.rk-light header.wp-block-template-part{border-bottom:3px solid #111}
+body.rk-light header.wp-block-template-part a,body.rk-light header.wp-block-template-part button,body.rk-light header.wp-block-template-part .rk-logo,body.rk-light footer.wp-block-template-part,body.rk-light footer.wp-block-template-part a,body.rk-light footer.wp-block-template-part p,body.rk-light footer.wp-block-template-part h2,body.rk-light footer.wp-block-template-part h3,body.rk-light footer.wp-block-template-part li{color:#111!important}
+body.rk-light header.wp-block-template-part a:hover,body.rk-light footer.wp-block-template-part a:hover{color:#d40000!important}
+body.rk-light .rk-logo__sub{color:#d40000!important}
+body.rk-light input:not([type=checkbox]):not([type=radio]):not([type=submit]),body.rk-light select,body.rk-light textarea{background-color:#fff!important;color:#111!important;border-color:#cfcfcf!important}
+body.rk-light input::placeholder{color:#777!important}
+body.rk-kio .wc-block-product-template .wc-block-components-product-image img{background:transparent!important;padding:0!important}
+body.rk-kio main>form.rk-filters{align-items:stretch!important}
+body.rk-kio .rk-kio-price,body.rk-kio .rk-kio-search{width:100%;min-width:0}
+body.rk-kio .rk-kio-pr input,body.rk-kio .rk-kio-search input{flex:1 1 0;min-width:0!important;width:auto!important;height:44px;padding:0 12px;font-size:14px;box-sizing:border-box;border:1px solid #cfcfcf}
+body.rk-kio .rk-kio-search button,body.rk-kio .rk-kio-price button{flex:0 0 auto;color:#fff!important;background:#111!important}
+body.rk-kio .wc-block-product-results-count p{font-size:13px;color:#5c5c5c;margin:6px 0 0}
 body.rk-kio main.wp-block-group{display:grid!important;grid-template-columns:260px minmax(0,1fr);grid-template-rows:auto auto auto auto auto auto 1fr auto;column-gap:48px;max-width:1280px;margin:0 auto!important;padding:0 32px!important;align-items:start}
 body.rk-kio main.wp-block-group>*{grid-column:1/-1;max-width:none!important;margin-left:0!important;margin-right:0!important;width:auto!important}
 body.rk-kio main>.wc-block-breadcrumbs{grid-row:1;margin-top:28px!important;font-size:13px}
