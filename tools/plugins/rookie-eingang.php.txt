@@ -1325,3 +1325,34 @@ details.rk-acd__item,.woocommerce-product-attributes-item__value{background:#fff
 </style>
 	<?php
 }, 99 );
+
+/* Startseite: Kacheln "Such dir deine Liga aus" aus dem alten Theme unter den Hero setzen */
+function rk_kt_liga_html() {
+	$c = get_transient( 'rk_kt_liga_v1' );
+	if ( false !== $c ) {
+		return $c;
+	}
+	$sec = '';
+	$tpl = function_exists( 'get_block_template' ) ? get_block_template( 'rookie-business//front-page', 'wp_template' ) : null;
+	if ( $tpl && ! empty( $tpl->content ) && preg_match( '#<section class="rk-section rk-lg">[\s\S]*?</section>#', $tpl->content, $m ) ) {
+		$sec = render_block( array( 'blockName' => 'core/html', 'attrs' => array(), 'innerBlocks' => array(), 'innerHTML' => $m[0], 'innerContent' => array( $m[0] ) ) );
+	}
+	set_transient( 'rk_kt_liga_v1', $sec, DAY_IN_SECONDS );
+	return $sec;
+}
+add_filter( 'do_shortcode_tag', function ( $out, $tag ) {
+	if ( 'rk_home' !== $tag || false !== strpos( $out, 'rk-lg__grid' ) ) {
+		return $out;
+	}
+	$p = strpos( $out, 'class="rk-h-hero"' );
+	if ( false === $p ) {
+		return $out;
+	}
+	$e = strpos( $out, '</section>', $p );
+	$lg = rk_kt_liga_html();
+	if ( false === $e || ! $lg ) {
+		return $out;
+	}
+	$e += strlen( '</section>' );
+	return substr( $out, 0, $e ) . '<div class="rk-kt-liga">' . $lg . '</div>' . substr( $out, $e );
+}, 10, 2 );
