@@ -1374,3 +1374,38 @@ add_filter( 'do_shortcode_tag', function ( $out, $tag ) {
 	$e = false === $p ? false : strpos( $out, '</section>', $p );
 	return false === $e ? $out : substr( $out, 0, $e + 10 ) . $lg . substr( $out, $e + 10 );
 }, 10, 2 );
+
+/* Kategorien: Auswahl "Karten pro Seite" (24 / 48 / 96), Standard 48 */
+function rk_kt_pp_opts() {
+	return array( 24, 48, 96 );
+}
+function rk_kt_pp() {
+	$n = isset( $_GET['anzahl'] ) ? absint( $_GET['anzahl'] ) : 0; // phpcs:ignore
+	return in_array( $n, rk_kt_pp_opts(), true ) ? $n : 48;
+}
+add_filter( 'loop_shop_per_page', function () {
+	return rk_kt_pp();
+}, 999 );
+add_action( 'pre_get_posts', function ( $q ) {
+	if ( is_admin() || ! $q->is_main_query() ) {
+		return;
+	}
+	if ( $q->is_post_type_archive( 'product' ) || $q->is_tax( get_object_taxonomies( 'product' ) ) || ( $q->is_search() && 'product' === $q->get( 'post_type' ) ) ) {
+		$q->set( 'posts_per_page', rk_kt_pp() );
+	}
+}, 999 );
+add_filter( 'render_block_woocommerce/catalog-sorting', function ( $html ) {
+	if ( is_admin() ) {
+		return $html;
+	}
+	$cur = rk_kt_pp();
+	$o   = '';
+	foreach ( rk_kt_pp_opts() as $n ) {
+		$o .= '<option value="' . $n . '"' . selected( $cur, $n, false ) . '>' . $n . '</option>';
+	}
+	$sel = '<label class="rk-pp"><span>Karten pro Seite</span><select aria-label="Karten pro Seite" onchange="(function(v){var u=new URL(location.href);u.pathname=u.pathname.replace(/\/page\/\d+\/?$/,\'/\');u.searchParams.delete(\'paged\');if(v===\'48\'){u.searchParams.delete(\'anzahl\')}else{u.searchParams.set(\'anzahl\',v)}location.href=u.toString()})(this.value)">' . $o . '</select></label>';
+	return '<div class="rk-pp-wrap">' . $sel . $html . '</div>';
+} );
+add_action( 'wp_head', function () {
+	echo '<style id="rk-pp-css">.rk-pp-wrap{display:flex;align-items:center;gap:18px;flex-wrap:wrap}.rk-pp{display:flex;align-items:center;gap:8px;font-size:13px;white-space:nowrap}.rk-pp select{height:34px;border:1px solid #c6c6c6;background:#fff;color:#000;padding:0 8px;font-size:13px;border-radius:0}.rk-pp-wrap .wc-block-catalog-sorting,.rk-pp-wrap .woocommerce-ordering{margin:0}</style>';
+}, 100 );
