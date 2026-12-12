@@ -1326,33 +1326,37 @@ details.rk-acd__item,.woocommerce-product-attributes-item__value{background:#fff
 	<?php
 }, 99 );
 
-/* Startseite: Kacheln "Such dir deine Liga aus" aus dem alten Theme unter den Hero setzen */
+/* Startseite: Kacheln "Such dir deine Liga aus" aus dem alten Theme statt der neuen Ligen Sektion */
 function rk_kt_liga_html() {
-	$c = get_transient( 'rk_kt_liga_v1' );
+	$c = get_transient( 'rk_kt_liga_v2' );
 	if ( false !== $c ) {
 		return $c;
 	}
 	$sec = '';
 	$tpl = function_exists( 'get_block_template' ) ? get_block_template( 'rookie-business//front-page', 'wp_template' ) : null;
 	if ( $tpl && ! empty( $tpl->content ) && preg_match( '#<section class="rk-section rk-lg">[\s\S]*?</section>#', $tpl->content, $m ) ) {
-		$sec = render_block( array( 'blockName' => 'core/html', 'attrs' => array(), 'innerBlocks' => array(), 'innerHTML' => $m[0], 'innerContent' => array( $m[0] ) ) );
+		$sec = strtr( $m[0], array( '{{img}}' => esc_url( get_theme_root_uri() . '/rookie-business/assets/img' ) ) );
+		$sec = preg_replace_callback( '/\{\{cat:([a-z0-9\-]+)\}\}/', function ( $mm ) {
+			$l = get_term_link( $mm[1], 'product_cat' );
+			return esc_url( is_wp_error( $l ) ? wc_get_page_permalink( 'shop' ) : $l );
+		}, $sec );
 	}
-	set_transient( 'rk_kt_liga_v1', $sec, DAY_IN_SECONDS );
+	set_transient( 'rk_kt_liga_v2', $sec, DAY_IN_SECONDS );
 	return $sec;
 }
 add_filter( 'do_shortcode_tag', function ( $out, $tag ) {
 	if ( 'rk_home' !== $tag || false !== strpos( $out, 'rk-lg__grid' ) ) {
 		return $out;
 	}
-	$p = strpos( $out, 'class="rk-h-hero"' );
-	if ( false === $p ) {
-		return $out;
-	}
-	$e = strpos( $out, '</section>', $p );
 	$lg = rk_kt_liga_html();
-	if ( false === $e || ! $lg ) {
+	if ( ! $lg ) {
 		return $out;
 	}
-	$e += strlen( '</section>' );
-	return substr( $out, 0, $e ) . '<div class="rk-kt-liga">' . $lg . '</div>' . substr( $out, $e );
+	$lg = '<div class="rk-kt-liga">' . $lg . '</div>';
+	if ( preg_match( '#<section class="rk-h-sec rk-h-ligen"[\s\S]*?</section>#', $out ) ) {
+		return preg_replace( '#<section class="rk-h-sec rk-h-ligen"[\s\S]*?</section>#', $lg, $out, 1 );
+	}
+	$p = strpos( $out, 'class="rk-h-hero"' );
+	$e = false === $p ? false : strpos( $out, '</section>', $p );
+	return false === $e ? $out : substr( $out, 0, $e + 10 ) . $lg . substr( $out, $e + 10 );
 }, 10, 2 );
