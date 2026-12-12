@@ -1375,13 +1375,13 @@ add_filter( 'do_shortcode_tag', function ( $out, $tag ) {
 	return false === $e ? $out : substr( $out, 0, $e + 10 ) . $lg . substr( $out, $e + 10 );
 }, 10, 2 );
 
-/* Kategorien: Auswahl "Karten pro Seite" (24 / 48 / 96), Standard 48 */
+/* Kategorien: Auswahl "Karten pro Seite" (30 / 60 / 120), Standard 60, passt zu 5, 4, 3 und 2 Spalten */
 function rk_kt_pp_opts() {
-	return array( 24, 48, 96 );
+	return array( 30, 60, 120 );
 }
 function rk_kt_pp() {
 	$n = isset( $_GET['anzahl'] ) ? absint( $_GET['anzahl'] ) : 0; // phpcs:ignore
-	return in_array( $n, rk_kt_pp_opts(), true ) ? $n : 48;
+	return in_array( $n, rk_kt_pp_opts(), true ) ? $n : 60;
 }
 add_filter( 'loop_shop_per_page', function () {
 	return rk_kt_pp();
@@ -1403,7 +1403,7 @@ add_filter( 'render_block_woocommerce/catalog-sorting', function ( $html ) {
 	foreach ( rk_kt_pp_opts() as $n ) {
 		$o .= '<option value="' . $n . '"' . selected( $cur, $n, false ) . '>' . $n . '</option>';
 	}
-	$sel = '<label class="rk-pp"><span>Karten pro Seite</span><select aria-label="Karten pro Seite" onchange="(function(v){var u=new URL(location.href);u.pathname=u.pathname.replace(/\/page\/\d+\/?$/,\'/\');u.searchParams.delete(\'paged\');if(v===\'48\'){u.searchParams.delete(\'anzahl\')}else{u.searchParams.set(\'anzahl\',v)}location.href=u.toString()})(this.value)">' . $o . '</select></label>';
+	$sel = '<label class="rk-pp"><span>Karten pro Seite</span><select aria-label="Karten pro Seite" onchange="(function(v){var u=new URL(location.href);u.pathname=u.pathname.replace(/\/page\/\d+\/?$/,\'/\');u.searchParams.delete(\'paged\');if(v===\'60\'){u.searchParams.delete(\'anzahl\')}else{u.searchParams.set(\'anzahl\',v)}location.href=u.toString()})(this.value)">' . $o . '</select></label>';
 	return '<div class="rk-pp-wrap">' . $sel . $html . '</div>';
 } );
 add_action( 'wp_head', function () {
