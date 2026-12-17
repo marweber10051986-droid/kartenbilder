@@ -144,7 +144,7 @@ def clean(path, outpath=None):
     g = cv2.cvtColor(im, cv2.COLOR_BGR2GRAY).astype(np.float32)
     sm = cv2.GaussianBlur(g, (0, 0), 3)
     found = []
-    for score, s, x, med, cons in find_lines(g):
+    for score, s, x, med, cons in ([] if '--only' in sys.argv else find_lines(g)):
         if BACK and med < 10:              # card backs: text columns look like weak streaks
             continue
         if med <= 0:                       # the glass streaks of this scanner are always bright
