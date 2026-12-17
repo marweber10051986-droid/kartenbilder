@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Rookie Kartenbestand Eingang
  * Description: Eingang für fertig bearbeitete Scans. Pro Karte Ziel (Shop, eBay, beide, behalten, nicht listen) und Preis wählen, dann mit einem Klick im Shop und auf eBay listen und in den Kartenbestand buchen.
- * Version: 1.5.0
+ * Version: 1.6.0
  * Author: Rookie Business
  */
 
@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'RK_EG_VER', '1.5.0' );
+define( 'RK_EG_VER', '1.6.0' );
 
 function rk_eg_table() {
 	global $wpdb;
@@ -54,6 +54,7 @@ add_action( 'plugins_loaded', function () {
 function rk_eg_ziele() {
 	return array(
 		'beide'    => 'Shop + eBay',
+		'menge'    => 'Menge erhöhen',
 		'shop'     => 'Nur Shop',
 		'ebay'     => 'Nur eBay',
 		'behalten' => 'Behalten',
@@ -463,6 +464,212 @@ function rk_eg_add_shop( $row ) {
 	return array( 'id' => $pid, 'sku' => $psku );
 }
 
+/* ---------- Menge erhöhen: Karte ist schon im Verkauf (seit 17.12.2026) ---------- */
+
+/** Titel auf das Wesentliche kürzen: ohne Team, Liga und "Rookie", Reihenfolge egal. */
+function rk_eg_dup_key( $titel, $team ) {
+	$words = function ( $t ) {
+		$t = strtolower( remove_accents( html_entity_decode( (string) $t, ENT_QUOTES, 'UTF-8' ) ) );
+		$t = str_replace( array( "'", "\xE2\x80\x99", '.' ), '', $t );
+		return preg_split( '/[^a-z0-9#\/]+/', $t, -1, PREG_SPLIT_NO_EMPTY );
+	};
+	$w = array_unique( array_diff( $words( $titel ), $words( $team ), array( 'nfl', 'nba', 'mlb', 'nhl', 'rookie' ) ) );
+	sort( $w );
+	return implode( ' ', $w );
+}
+
+/** Alle Produkte im Verkauf, sortiert nach Kartennummer. */
+function rk_eg_dup_index( $neu = false ) {
+	static $idx = null;
+	if ( null === $idx || $neu ) {
+		global $wpdb;
+		$idx  = array();
+		$rows = $wpdb->get_results( "SELECT ID, post_title FROM {$wpdb->posts} WHERE post_type = 'product' AND post_status = 'publish'" );
+		foreach ( $rows as $r ) {
+			if ( preg_match( '/#\s*([a-z0-9\-]+)/i', $r->post_title, $m ) ) {
+				$idx[ strtolower( $m[1] ) ][] = $r;
+			}
+		}
+	}
+	return $idx;
+}
+
+/** Läuft genau diese Karte schon? Gibt array( pid, sku, name, stock, preis, ebay ) oder null zurück. */
+function rk_eg_find_dup( $row, $neu = false ) {
+	$d = isset( $row->d ) ? $row->d : json_decode( (string) $row->data, true );
+	if ( ! is_array( $d ) || ! function_exists( 'wc_get_product' ) ) {
+		return null;
+	}
+	if ( isset( $d['ebay']['condition_id'] ) && '4000' !== (string) $d['ebay']['condition_id'] ) {
+		return null; // gegradete Karten sind immer Einzelstücke
+	}
+	if ( ! preg_match( '/#\s*([a-z0-9\-]+)/i', $row->titel, $m ) ) {
+		return null;
+	}
+	$idx = rk_eg_dup_index( $neu );
+	$nr  = strtolower( $m[1] );
+	if ( empty( $idx[ $nr ] ) ) {
+		return null;
+	}
+	$team = isset( $d['ebay']['specifics']['Team'] ) ? $d['ebay']['specifics']['Team'] : ( isset( $d['kb']['team'] ) ? $d['kb']['team'] : '' );
+	$key  = rk_eg_dup_key( $row->titel, $team );
+	$own  = rk_eg_slot( $row->sku, $row->pos );
+	$snap = get_option( 'rk_ebay_snapshot', array() );
+	$live = isset( $snap['items'] ) ? $snap['items'] : array();
+	$best = null;
+	foreach ( $idx[ $nr ] as $r ) {
+		if ( rk_eg_dup_key( $r->post_title, $team ) !== $key ) {
+			continue;
+		}
+		$p = wc_get_product( $r->ID );
+		if ( ! $p || $p->get_sku() === $own || (int) $p->get_stock_quantity() < 1 ) {
+			continue;
+		}
+		$ids = array();
+		if ( ! get_post_meta( $r->ID, '_rk_shop_only', true ) ) {
+			foreach ( array_filter( (array) get_post_meta( $r->ID, '_rk_ebay_ids', true ) ) as $i ) {
+				if ( isset( $live[ $i ] ) && (int) $live[ $i ]['q'] > 0 ) {
+					$ids[] = (string) $i;
+				}
+			}
+		}
+		$x = array( 'pid' => (int) $r->ID, 'sku' => $p->get_sku(), 'name' => $p->get_name(), 'stock' => (int) $p->get_stock_quantity(), 'preis' => (float) $p->get_regular_price(), 'ebay' => $ids );
+		if ( $ids ) {
+			return $x; // Angebot mit eBay geht vor
+		}
+		$best = $best ? $best : $x;
+	}
+	return $best;
+}
+
+/** Freie Stückzahl direkt bei eBay abfragen, nicht aus dem gespeicherten Stand. */
+function rk_eg_ebay_menge( $item ) {
+	$x = rk_eg_trading( 'GetItem', '<ItemID>' . rk_eg_x( $item ) . '</ItemID>' );
+	if ( is_wp_error( $x ) ) {
+		return $x;
+	}
+	if ( 'Failure' === (string) $x->Ack || ! isset( $x->Item ) ) {
+		return new WP_Error( 'rk_eg', 'eBay: ' . implode( ' | ', rk_eg_ebay_errors( $x ) ) );
+	}
+	if ( 'Active' !== (string) $x->Item->SellingStatus->ListingStatus ) {
+		return new WP_Error( 'rk_eg', 'Angebot ' . $item . ' läuft nicht mehr. Bitte Ziel auf Shop + eBay stellen.' );
+	}
+	return max( 0, (int) $x->Item->Quantity - (int) $x->Item->SellingStatus->QuantitySold );
+}
+
+/**
+ * Menge beim laufenden Angebot erhöhen. eBay zuerst, dann der Shop:
+ * der Abgleich senkt den Shop sonst wieder auf die alte eBay Menge.
+ */
+function rk_eg_menge( $row, $d, $verify ) {
+	$n   = max( 1, intval( $row->qty ) );
+	$alt = isset( $d['done']['menge'] ) && is_array( $d['done']['menge'] ) ? $d['done']['menge'] : array();
+	$wieder = ! empty( $alt );
+	if ( ! $alt ) {
+		$dup = rk_eg_find_dup( $row, true );
+		if ( ! $dup ) {
+			return new WP_Error( 'rk_eg', 'Diese Karte ist gerade nicht (mehr) im Verkauf. Bitte Ziel auf Shop + eBay stellen.' );
+		}
+		if ( count( $dup['ebay'] ) > 1 ) {
+			return new WP_Error( 'rk_eg', 'Zu dieser Karte laufen mehrere eBay Angebote (' . implode( ', ', $dup['ebay'] ) . '). Bitte erst eins beenden.' );
+		}
+		$item = $dup['ebay'] ? $dup['ebay'][0] : '';
+		$base = $dup['stock'];
+		if ( $item ) {
+			global $wpdb;
+			$own = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->postmeta} m JOIN {$wpdb->posts} p ON p.ID = m.post_id AND p.post_type = 'product' AND p.post_status IN ('publish','draft') WHERE m.meta_key = '_rk_ebay_ids' AND m.meta_value LIKE %s", '%' . $wpdb->esc_like( $item ) . '%' ) );
+			if ( $own > 1 ) {
+				return new WP_Error( 'rk_eg', 'Angebot ' . $item . ' hängt an mehreren Shop Produkten. Bitte erst im eBay Abgleich klären.' );
+			}
+			$q = rk_eg_ebay_menge( $item );
+			if ( is_wp_error( $q ) ) {
+				return $q;
+			}
+			if ( $q < 1 ) {
+				return new WP_Error( 'rk_eg', 'Auf eBay gerade ausverkauft. Bitte kurz den Abgleich abwarten und Ziel auf Shop + eBay stellen.' );
+			}
+			$base = min( $base, $q ); // Verkäufe, die noch nicht abgeglichen sind, zählen mit
+		}
+		$alt = array( 'pid' => $dup['pid'], 'sku' => $dup['sku'], 'item' => $item, 'von' => $base, 'auf' => $base + $n, 'preis' => $dup['preis'], 'ebay_ok' => $item ? 0 : 1, 'shop_ok' => 0 );
+	}
+	if ( $verify ) {
+		return $alt;
+	}
+
+	// 1. eBay. Die Zielmenge ist vorher gespeichert, ein zweiter Versuch erhöht also nie doppelt.
+	$d['done']['menge'] = $alt;
+	rk_eg_save_data( $row->id, $d );
+	if ( ! $alt['ebay_ok'] && $wieder ) {
+		// Erster Versuch brach ab: erst nachsehen, ob eBay schon erhöht hat.
+		$q = rk_eg_ebay_menge( $alt['item'] );
+		if ( is_wp_error( $q ) ) {
+			return $q;
+		}
+		if ( $q > $alt['von'] ) {
+			$alt['auf']     = $q;
+			$alt['ebay_ok'] = 1;
+		} else {
+			$alt['von'] = $q;
+			$alt['auf'] = $q + $n;
+		}
+		$d['done']['menge'] = $alt;
+		rk_eg_save_data( $row->id, $d );
+	}
+	if ( ! $alt['ebay_ok'] ) {
+		$x = rk_eg_trading( 'ReviseInventoryStatus', '<InventoryStatus><ItemID>' . rk_eg_x( $alt['item'] ) . '</ItemID><Quantity>' . intval( $alt['auf'] ) . '</Quantity></InventoryStatus>' );
+		if ( is_wp_error( $x ) ) {
+			return $x;
+		}
+		if ( 'Failure' === (string) $x->Ack ) {
+			unset( $d['done']['menge'] ); // eBay hat nichts geändert, beim nächsten Versuch neu rechnen
+			rk_eg_save_data( $row->id, $d );
+			return new WP_Error( 'rk_eg', 'eBay: ' . implode( ' | ', rk_eg_ebay_errors( $x ) ) );
+		}
+		$alt['ebay_ok'] = 1;
+		$d['done']['menge'] = $alt;
+		rk_eg_save_data( $row->id, $d );
+		$snap = get_option( 'rk_ebay_snapshot', array() );
+		if ( isset( $snap['items'][ $alt['item'] ] ) ) {
+			$snap['items'][ $alt['item'] ]['q'] = intval( $alt['auf'] );
+			update_option( 'rk_ebay_snapshot', $snap, false );
+		}
+	}
+
+	// 2. Shop
+	if ( ! $alt['shop_ok'] ) {
+		$p = wc_get_product( $alt['pid'] );
+		if ( ! $p ) {
+			return new WP_Error( 'rk_eg', 'Shop Produkt #' . $alt['pid'] . ' nicht gefunden. eBay ist schon erhöht.' );
+		}
+		$vor = ! empty( $GLOBALS['rk_eb_pulling'] );
+		$GLOBALS['rk_eb_pulling'] = true; // eBay ist schon erledigt, nicht nochmal schicken
+		$p->set_manage_stock( true );
+		$p->set_stock_quantity( intval( $alt['auf'] ) );
+		$p->set_stock_status( 'instock' );
+		$p->save();
+		$GLOBALS['rk_eb_pulling'] = $vor;
+		$slots = array_values( array_filter( preg_split( '/[\s,]+/', (string) get_post_meta( $alt['pid'], '_rk_slots', true ) ) ) );
+		if ( ! $slots ) {
+			$slots[] = $alt['sku'];
+		}
+		for ( $k = 0; $k < $n; $k++ ) {
+			$slots[] = rk_eg_slot( $row->sku, intval( $row->pos ) + $k );
+		}
+		update_post_meta( $alt['pid'], '_rk_slots', implode( ',', array_unique( $slots ) ) );
+		$alt['shop_ok'] = 1;
+	}
+	$d['done']['menge']    = $alt;
+	$d['done']['shop_id']  = $alt['pid'];
+	$d['done']['shop_sku'] = $alt['sku'];
+	if ( $alt['item'] ) {
+		$d['done']['ebay_id'] = $alt['item'];
+	}
+	$d['kb']['grund'] = 'Weiteres Exemplar zu ' . $alt['sku'];
+	rk_eg_save_data( $row->id, $d );
+	$alt['d'] = $d;
+	return $alt;
+}
+
 /* ---------- Kartenbestand ---------- */
 
 function rk_eg_book_kb( $row ) {
@@ -521,6 +728,40 @@ function rk_eg_process( $id, $verify = false ) {
 	}
 	$info = array();
 	$z    = $row->ziel;
+
+	if ( 'menge' === $z ) {
+		// Nicht gleichzeitig mit dem eBay Abgleich laufen.
+		if ( ! $verify ) {
+			for ( $w = 0; $w < 20 && get_transient( 'rk_ebay_pull_lock' ); $w++ ) {
+				sleep( 1 );
+			}
+			if ( get_transient( 'rk_ebay_pull_lock' ) ) {
+				return array( 'status' => 'fehler', 'info' => 'Der eBay Abgleich läuft gerade. Bitte in einer Minute nochmal.' );
+			}
+			set_transient( 'rk_ebay_pull_lock', 1, 3 * MINUTE_IN_SECONDS );
+		}
+		$r = rk_eg_menge( $row, $d, $verify );
+		if ( ! $verify ) {
+			delete_transient( 'rk_ebay_pull_lock' );
+		}
+		if ( is_wp_error( $r ) ) {
+			if ( ! $verify ) {
+				$akt = rk_eg_row( $id );
+				rk_eg_save_data( $id, $akt->d, array( 'status' => 'fehler', 'info' => 'Menge: ' . $r->get_error_message() ) );
+			}
+			return array( 'status' => 'fehler', 'info' => ( $verify ? 'Test: ' : 'Menge: ' ) . $r->get_error_message() );
+		}
+		$txt = 'Menge ' . $r['von'] . ' auf ' . $r['auf'] . ( $r['item'] ? ', eBay ' . $r['item'] . ' und Shop #' : ', nur Shop #' ) . $r['pid'];
+		if ( $verify ) {
+			return array( 'status' => 'test_ok', 'info' => 'Test ok: ' . $txt );
+		}
+		$row->d     = $r['d'];
+		$row->preis = $r['preis']; // Preis vom laufenden Angebot
+		$kb   = rk_eg_book_kb( $row );
+		$txt .= 'ok' === $kb ? ', Bestand' : ', Bestand: ' . $kb;
+		rk_eg_save_data( $id, $r['d'], array( 'status' => 'fertig', 'info' => $txt, 'done' => current_time( 'mysql' ) ) );
+		return array( 'status' => 'fertig', 'info' => $txt );
+	}
 
 	if ( in_array( $z, array( 'ebay', 'beide' ), true ) ) {
 		if ( $verify ) {
@@ -595,6 +836,7 @@ add_action( 'wp_ajax_rk_eg', function () {
 		$cards = isset( $in['cards'] ) && is_array( $in['cards'] ) ? $in['cards'] : array();
 		$n     = 0;
 		$skip  = 0;
+		$dups  = 0;
 		foreach ( $cards as $c ) {
 			$sku = sanitize_text_field( $c['sku'] );
 			$pos = intval( $c['pos'] );
@@ -617,6 +859,15 @@ add_action( 'wp_ajax_rk_eg', function () {
 				'info'    => '',
 				'created' => current_time( 'mysql' ),
 			);
+			if ( in_array( $ziel, array( 'beide', 'shop', 'ebay', 'menge' ), true ) ) {
+				$dup = rk_eg_find_dup( (object) $row );
+				if ( $dup && $dup['ebay'] ) {
+					$row['ziel'] = 'menge'; // läuft schon im Shop und auf eBay
+					$dups++;
+				} elseif ( ! $dup && 'menge' === $ziel ) {
+					$row['ziel'] = 'beide';
+				}
+			}
 			if ( $ex ) {
 				$wpdb->update( $t, $row, array( 'id' => $ex->id ) );
 			} else {
@@ -624,7 +875,7 @@ add_action( 'wp_ajax_rk_eg', function () {
 			}
 			$n++;
 		}
-		wp_send_json_success( array( 'gebucht' => $n, 'uebersprungen' => $skip, 'offen' => rk_eg_count_open() ) );
+		wp_send_json_success( array( 'gebucht' => $n, 'uebersprungen' => $skip, 'doppelt' => $dups, 'offen' => rk_eg_count_open() ) );
 	}
 
 	if ( 'save' === $do ) {
@@ -632,6 +883,9 @@ add_action( 'wp_ajax_rk_eg', function () {
 		$f  = sanitize_key( $_POST['f'] );
 		$v  = wp_unslash( $_POST['v'] );
 		$ok = false;
+		if ( 'ziel' === $f && 'menge' === $v && ( ! rk_eg_row( $id ) || ! rk_eg_find_dup( rk_eg_row( $id ) ) ) ) {
+			wp_send_json_error( 'Menge erhöhen geht nur bei Karten, die schon im Verkauf sind.' );
+		}
 		if ( 'ziel' === $f && isset( rk_eg_ziele()[ $v ] ) ) {
 			$ok = $wpdb->update( $t, array( 'ziel' => $v ), array( 'id' => $id ) );
 		} elseif ( 'preis' === $f ) {
@@ -741,6 +995,7 @@ function rk_eg_page() {
 			.rk-eg tr.st-fehler td{background:#fdecea}
 			.rk-eg tr.z-behalten td{background:#fff8e1}
 			.rk-eg tr.z-nicht td{background:#f3f3f3}
+			.rk-eg tr.z-menge td{background:#e8f4fd}
 			.rk-eg .rk-box{background:#fff;border:1px solid #dcdcde;padding:12px 16px;margin:14px 0}
 			.rk-eg .rk-big{font-size:15px;padding:8px 22px!important;height:auto!important}
 			.rk-eg .rk-info{font-size:12px;color:#50575e}
@@ -765,12 +1020,13 @@ function rk_eg_page() {
 		<p>
 			Hier landen die fertig bearbeiteten Scans. Pro Karte Ziel wählen und den Preis anpassen, Änderungen speichern sofort.
 			Hak die Karten ab, die raus sollen. Mit <strong>Ausgewählte listen</strong> gehen nur die abgehakten Karten in den Shop und auf eBay und werden in den Bestand gebucht.
+			<strong>Menge erhöhen</strong> gibt es nur bei Karten, die schon laufen: kein zweites Angebot, die Stückzahl steigt auf eBay und im Shop, der Preis bleibt, die Karte bekommt ihren neuen Lagerplatz.
 			Behalten und Nicht listen kommen nur in den Bestand. Nicht abgehakte Karten bleiben mit Ziel und Preis im Eingang stehen.
 		</p>
 		<p>
 			Alle offenen auf
-			<select id="rk-all"><option value="">wählen</option><?php foreach ( $ziele as $k => $l ) : ?><option value="<?php echo esc_attr( $k ); ?>"><?php echo rk_eg_e( $l ); ?></option><?php endforeach; ?></select>
-			<span class="rk-info">(Behalten Kandidaten bleiben auf Behalten)</span>
+			<select id="rk-all"><option value="">wählen</option><?php foreach ( $ziele as $k => $l ) : if ( 'menge' === $k ) { continue; } ?><option value="<?php echo esc_attr( $k ); ?>"><?php echo rk_eg_e( $l ); ?></option><?php endforeach; ?></select>
+			<span class="rk-info">(Behalten Kandidaten und Doppelte bleiben, wie sie sind)</span>
 			&nbsp; | &nbsp;
 			<?php if ( $alle ) : ?>
 				<a href="<?php echo esc_url( admin_url( 'admin.php?page=rk-kb-eingang' ) ); ?>">nur offene zeigen</a>
@@ -797,6 +1053,7 @@ function rk_eg_page() {
 				$img2 = isset( $d['img'][1] ) ? $d['img'][1] : '';
 				$lp   = $r->sku . ' Platz ' . intval( $r->pos ) . ( $r->qty > 1 ? ' bis ' . ( intval( $r->pos ) + $r->qty - 1 ) : '' );
 				$fertig = 'fertig' === $r->status;
+				$dup    = $fertig ? null : rk_eg_find_dup( $r );
 				?>
 				<tr data-id="<?php echo intval( $r->id ); ?>" class="st-<?php echo esc_attr( $r->status ); ?> z-<?php echo esc_attr( $r->ziel ); ?>">
 					<td><?php if ( ! $fertig ) : ?><input type="checkbox" class="rk-chk"><?php endif; ?></td>
@@ -804,6 +1061,7 @@ function rk_eg_page() {
 					<td><?php echo rk_eg_e( $lp ); ?><?php if ( $r->qty > 1 ) : ?><br><small><?php echo intval( $r->qty ); ?> Stück</small><?php endif; ?></td>
 					<td>
 						<input class="rk-ti" data-f="titel" value="<?php echo esc_attr( $r->titel ); ?>" <?php disabled( $fertig ); ?>>
+						<?php if ( $dup ) : ?><br><small style="color:#0a5c8f"><strong>Schon im Verkauf:</strong> <a href="<?php echo esc_url( get_permalink( $dup['pid'] ) ); ?>" target="_blank"><?php echo rk_eg_e( $dup['name'] ); ?></a>, <?php echo rk_eg_e( $dup['sku'] ); ?>, <?php echo intval( $dup['stock'] ); ?> Stück, <?php echo rk_eg_e( number_format( $dup['preis'], 2, ',', '' ) ); ?> €, <?php if ( $dup['ebay'] ) : ?><a href="https://www.ebay.de/itm/<?php echo esc_attr( $dup['ebay'][0] ); ?>" target="_blank">eBay Angebot</a><?php else : ?>nur im Shop<?php endif; ?></small><?php endif; ?>
 						<?php if ( ! empty( $d['hinweis'] ) ) : ?><br><small style="color:#b26200"><?php echo rk_eg_e( $d['hinweis'] ); ?></small><?php endif; ?>
 					</td>
 					<td><?php echo isset( $d['wert'] ) ? rk_eg_e( number_format( (float) $d['wert'], 2, ',', '' ) ) . ' €' : ''; ?><?php if ( ! empty( $d['basis'] ) ) : ?><br><small><?php echo rk_eg_e( $d['basis'] ); ?></small><?php endif; ?></td>
@@ -811,6 +1069,7 @@ function rk_eg_page() {
 					<td>
 						<select data-f="ziel" <?php disabled( $fertig ); ?>>
 							<?php foreach ( $ziele as $k => $l ) : ?>
+								<?php if ( 'menge' === $k && ! $dup && 'menge' !== $r->ziel ) { continue; } ?>
 								<option value="<?php echo esc_attr( $k ); ?>" <?php selected( $r->ziel, $k ); ?>><?php echo rk_eg_e( $l ); ?></option>
 							<?php endforeach; ?>
 						</select>
@@ -864,14 +1123,14 @@ function rk_eg_page() {
 		document.getElementById('rk-zoom').addEventListener('click',function(){this.style.display='none';});
 		var all=document.getElementById('rk-all');
 		if(all)all.addEventListener('change',function(){var v=all.value;if(!v||!T)return;var jobs=[];
-			T.querySelectorAll('tr[data-id]').forEach(function(tr){var s=tr.querySelector('select[data-f=ziel]');if(!s||s.disabled)return;if(s.value==='behalten'&&v!=='behalten')return;s.value=v;tr.className=tr.className.replace(/z-\w+/,'z-'+v);jobs.push(post({do:'save',id:tr.dataset.id,f:'ziel',v:v}));});
+			T.querySelectorAll('tr[data-id]').forEach(function(tr){var s=tr.querySelector('select[data-f=ziel]');if(!s||s.disabled)return;if((s.value==='behalten'&&v!=='behalten')||s.value==='menge')return;s.value=v;tr.className=tr.className.replace(/z-\w+/,'z-'+v);jobs.push(post({do:'save',id:tr.dataset.id,f:'ziel',v:v}));});
 			Promise.all(jobs).then(function(){all.value='';});});
 		document.getElementById('rk-tpl').addEventListener('click',function(e){e.preventDefault();var m=document.getElementById('rk-tpl-msg');m.textContent='hole Vorlage ...';
 			post({do:'tpl'}).then(function(r){m.textContent=r.success?('ok, Angebot '+r.data.item+', Versand: '+r.data.ship+(r.data.desc_ok?'':' (Zustand Abschnitt fehlt!)')):('Fehler: '+r.data);if(r.success)setTimeout(function(){location.reload();},1200);});});
 		function run(verify){
 			var rows=[].slice.call(T.querySelectorAll('tr[data-id]')).filter(function(tr){var c=tr.querySelector('.rk-chk');return c&&c.checked&&!tr.classList.contains('st-fertig');});
 			if(!rows.length){document.getElementById('rk-prog').textContent='Bitte zuerst Karten abhaken.';return;}
-			if(verify)rows=rows.filter(function(tr){var v=tr.querySelector('select[data-f=ziel]').value;return v==='ebay'||v==='beide';});
+			if(verify)rows=rows.filter(function(tr){var v=tr.querySelector('select[data-f=ziel]').value;return v==='ebay'||v==='beide'||v==='menge';});
 			var P=document.getElementById('rk-prog'),i=0,ok=0,bad=0;
 			document.getElementById('rk-go').disabled=true;document.getElementById('rk-test').disabled=true;
 			(function next(){
