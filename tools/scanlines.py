@@ -7,6 +7,8 @@ A dark streak dims: out = in*(1-k). k is measured per row from the pixels beside
 so the print texture under the streak stays intact.
 
 Only vertical, bright streaks are touched (that is how glass streaks show up on this scanner).
+Since 04.12.2026 also slanted streaks (slope up to 3 px per 100 rows, from auto deskew)
+and streaks that cover only part of the card height (from 40 % of the row blocks).
 
 Usage: scanlines.py IN [OUT]   (OUT default: IN with -clean before the extension)
 Exit code 0, prints the lines found as  x_center slope strength.
@@ -15,11 +17,12 @@ import sys, os
 import cv2, numpy as np
 from scipy.ndimage import median_filter
 
+BACK = '--back' in sys.argv
 MIN_STRENGTH = 6      # grey levels in the block median
-MIN_CONS = 0.70       # share of row blocks that show the line
-SLOPES = np.arange(-0.015, 0.01501, 0.0005)
-HALF = 9              # half width of the corrected strip
-REF = (13, 19)        # reference columns beside the line (offset range)
+MIN_CONS = 0.40       # share of row blocks that show the line
+SLOPES = np.arange(-0.03, 0.03001, 0.0005)
+HALF = 7              # half width of the corrected strip
+REF = (9, 15)        # reference columns beside the line (offset range)
 
 
 def find_lines(g):
@@ -41,7 +44,7 @@ def find_lines(g):
     cands.sort(reverse=True)
     lines = []
     for c in cands:
-        if any(abs(c[2] - l[2]) < 2 * HALF for l in lines):
+        if any(abs(c[2] - l[2]) < 18 for l in lines):
             continue
         lines.append(c)
     return lines
@@ -55,24 +58,6 @@ def is_design_edge(sm, x0, s, H):
     xr = np.clip(np.round(xc + 14).astype(int), 0, sm.shape[1] - 1)
     d = np.abs(sm[rows, xl] - sm[rows, xr])
     return float(np.median(d)) > 18
-
-
-def near_background(g, x0, s, H):
-    """The bright rim right at the card edge looks like a streak. If one side of the line is
-    smooth scanner background (no print texture), it is the card edge. Skip it."""
-    rows = np.arange(50, H - 50, 25)
-    sides = []
-    for a, b in ((-40, -12), (12, 40)):
-        st = []
-        for r in rows:
-            xc = int(round(x0 + s * (r - H / 2)))
-            lo, hi = max(0, xc + a), min(g.shape[1], xc + b)
-            if hi - lo < 5:
-                st.append(0.0); continue
-            blk = g[r - 3:r + 4, lo:hi]
-            st.append(float(np.median(np.abs(np.diff(blk, axis=1)))))   # texture, not the shadow gradient
-        sides.append(np.median(st))
-    return min(sides) < 2.5
 
 
 def is_flare(im, x0, s):
@@ -89,10 +74,11 @@ def is_flare(im, x0, s):
         if room / (B * 3) < 60:
             continue
         ks.append((S[sl] - R[sl]).sum() / room)
-    if len(ks) < 8:
+    ks = np.array(ks); kp = ks[ks > 0.06]
+    if len(kp) < 5:
         return False
-    ks = np.array(ks); m = np.median(ks)
-    return m > 0.08 and (np.abs(ks - m) < 0.5 * m).mean() >= 0.75
+    m = np.median(kp)
+    return m > 0.1 and (np.abs(kp - m) < 0.5 * m).mean() >= 0.6
 
 
 def strip(im, x0, s, offs):
@@ -109,7 +95,7 @@ def fix_line(im, x0, s, bright):
     offs = np.arange(-HALF, HALF + 1)
     refo = np.r_[-np.arange(*REF)[::-1], np.arange(*REF)]
     S = strip(im, x0, s, offs)                    # H x n x 3
-    R = strip(im, x0, s, refo).mean(1)            # H x 3
+    R0 = strip(im, x0, s, refo); R = R0.mean(1)
     # k per channel = sum(S-R) / sum(room) over a window of rows,
     # so the print texture averages out before the ratio is taken
     if bright:
@@ -122,6 +108,10 @@ def fix_line(im, x0, s, bright):
     box = lambda a: cv2.blur(np.ascontiguousarray(a, np.float32), (1, win), borderType=cv2.BORDER_REPLICATE)
     kk = box(num) / np.maximum(box(den), 20)
     kk = np.clip(kk, 0, 0.6)
+    m = np.maximum(np.percentile(kk, 80, axis=0, keepdims=True), 0.6 * np.percentile(kk, 97, axis=0, keepdims=True)); n = R0.shape[1] // 2
+    edge = np.abs(R0[:, :n].mean((1, 2)) - R0[:, n:].mean((1, 2)))
+    edge = cv2.dilate(edge.reshape(-1, 1).astype(np.float32), np.ones((41, 1)))[:, 0] > 15
+    kk = np.minimum(kk, np.where(edge[:, None, None], 1.1, 1.6) * m)   # no smudge where the print has an edge
     kk[:, :2] *= np.array([0.3, 0.7])[None, :, None]; kk[:, -2:] *= np.array([0.7, 0.3])[None, :, None]
     # write back: every pixel in the strip gets k by its distance to the line centre
     out = im.copy()
@@ -136,7 +126,10 @@ def fix_line(im, x0, s, bright):
     t = t[..., None]
     kx = np.where(inside[..., None], kk[rr, i0] * (1 - t) + kk[rr, i1] * t, 0)
     if bright:
-        sub = (sub - 255 * kx) / (1 - kx)
+        org = sub; sub = (sub - 255 * kx) / (1 - kx)
+        nb = strip(im, x0, s, np.array([-8, -7, -6, 6, 7, 8]))
+        low = np.minimum(nb[:, :3].mean(1), nb[:, 3:].mean(1))      # never darker than both neighbours
+        sub = np.where(kx > 0, np.maximum(sub, np.minimum(org, low[:, None] - 6)), org)
     else:
         sub = sub / (1 - kx)
     out[:, lo:hi] = sub
@@ -152,15 +145,17 @@ def clean(path, outpath=None):
     sm = cv2.GaussianBlur(g, (0, 0), 3)
     found = []
     for score, s, x, med, cons in find_lines(g):
+        if BACK and med < 10:              # card backs: text columns look like weak streaks
+            continue
         if med <= 0:                       # the glass streaks of this scanner are always bright
             continue
         if is_design_edge(sm, x, s, g.shape[0]):
             continue
-        if near_background(g, x, s, g.shape[0]):
-            continue
         if not is_flare(imf, x, s):
             continue
         found.append((False, x, s, med))
+    for e in sys.argv:
+        if e.startswith('--add='): found.append((False, int(e[6:].split(',')[0]), float(e.split(',')[1]), 9.))
     for transpose, x, s, med in found:
         if transpose:
             imf = np.ascontiguousarray(fix_line(np.ascontiguousarray(imf.transpose(1, 0, 2)), x, s, med > 0).transpose(1, 0, 2))
