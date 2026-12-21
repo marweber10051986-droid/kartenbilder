@@ -1,0 +1,344 @@
+
+/* ---------- Market Movers (21.12.2026): Spieler im Trend und Verkaufsdaten, nur eigene Daten ---------- */
+
+/* Aufräumen: alte Midpoint Daten einmalig löschen */
+add_action( 'admin_init', function () {
+	if ( get_option( 'rk_mv_cleanup' ) ) {
+		return;
+	}
+	delete_post_meta_by_key( '_rk_mm' );
+	delete_option( 'rk_mm_rate' );
+	delete_option( 'rk_mm_last' );
+	delete_transient( 'rk_mm_sid' );
+	wp_clear_scheduled_hook( 'rk_mm_cron' );
+	update_option( 'rk_mv_cleanup', 1, false );
+} );
+
+/* Spielername aus einem Titel (Shop oder eBay) */
+function rk_mv_player( $title ) {
+	$t = trim( html_entity_decode( (string) $title ) );
+	$t = preg_split( '/\s#|\s(19|20)\d\d\b|\s\d{1,3}\/\d{1,3}\b|\s\(|\s(RC|Rookie|Rookie Card|Auto|Refractor)\b/i', $t )[0];
+	$t = trim( preg_replace( '/\s+/', ' ', $t ) );
+	return mb_strlen( $t ) >= 3 && mb_strlen( $t ) <= 40 ? $t : '';
+}
+function rk_mv_key( $name ) {
+	return trim( preg_replace( '/[^a-z0-9]+/', ' ', remove_accents( strtolower( $name ) ) ) );
+}
+function rk_mv_ebay_ids( $pid ) {
+	$v = get_post_meta( $pid, '_rk_ebay_ids', true );
+	if ( is_array( $v ) ) {
+		return array_filter( array_map( 'strval', $v ) );
+	}
+	return array_filter( preg_split( '/[\s,;]+/', (string) $v ) );
+}
+
+/* eBay Beobachter der aktiven Angebote, alle 6 Stunden */
+function rk_mv_pull_watch( $force = false ) {
+	$last = (int) get_option( 'rk_mv_watch_ts', 0 );
+	if ( ! $force && $last && time() - $last < 6 * HOUR_IN_SECONDS ) {
+		return get_option( 'rk_mv_watch', array() );
+	}
+	if ( ! function_exists( 'rk_eb_call' ) ) {
+		return get_option( 'rk_mv_watch', array() );
+	}
+	$w = array();
+	for ( $page = 1; $page <= 25; $page++ ) {
+		$x = rk_eb_call( 'GetMyeBaySelling', '<ActiveList><Include>true</Include><Pagination><EntriesPerPage>200</EntriesPerPage><PageNumber>' . $page . '</PageNumber></Pagination></ActiveList><DetailLevel>ReturnAll</DetailLevel>' );
+		if ( is_wp_error( $x ) || ! $x->ActiveList || ! $x->ActiveList->ItemArray ) {
+			break;
+		}
+		foreach ( $x->ActiveList->ItemArray->Item as $it ) {
+			$w[ (string) $it->ItemID ] = array(
+				'w' => (int) $it->WatchCount,
+				't' => (string) $it->Title,
+				's' => (string) $it->SKU,
+				'd' => substr( (string) $it->ListingDetails->StartTime, 0, 10 ),
+				'p' => (float) $it->SellingStatus->CurrentPrice,
+			);
+		}
+		if ( $page >= (int) $x->ActiveList->PaginationResult->TotalNumberOfPages ) {
+			break;
+		}
+	}
+	if ( $w ) {
+		update_option( 'rk_mv_watch', $w, false );
+		update_option( 'rk_mv_watch_ts', time(), false );
+	}
+	return $w ? $w : get_option( 'rk_mv_watch', array() );
+}
+add_action( 'rk_mv_cron', function () {
+	rk_mv_pull_watch();
+} );
+add_action( 'init', function () {
+	if ( ! wp_next_scheduled( 'rk_mv_cron' ) ) {
+		wp_schedule_event( time() + 600, 'hourly', 'rk_mv_cron' );
+	}
+} );
+
+/* Alle Zahlen für beide Reiter */
+function rk_mv_data() {
+	global $wpdb;
+	$now = time();
+	$d14 = gmdate( 'Y-m-d', $now - 14 * DAY_IN_SECONDS );
+	$d28 = gmdate( 'Y-m-d', $now - 28 * DAY_IN_SECONDS );
+	$d30 = gmdate( 'Y-m-d H:i:s', $now - 30 * DAY_IN_SECONDS );
+
+	/* Lagerkarten */
+	$prods = $wpdb->get_results( "SELECT p.ID, p.post_title, p.post_date FROM {$wpdb->posts} p JOIN {$wpdb->postmeta} s ON s.post_id=p.ID AND s.meta_key='_stock_status' AND s.meta_value='instock' WHERE p.post_type='product' AND p.post_status='publish'" );
+	$watch = rk_mv_pull_watch();
+
+	/* Shop Aufrufe pro Produkt: letzte 14 Tage und die 14 davor, dazu 30 Tage */
+	$hits = array();
+	$ht   = $wpdb->prefix . 'rk_hits';
+	if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $ht ) ) === $ht ) {
+		foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT product_id, SUM(ts >= %s) a, SUM(ts < %s) b, SUM(ts >= %s) c FROM {$ht} WHERE product_id > 0 AND ts >= %s GROUP BY product_id", $d14, $d14, $d30, $d28 . ' 00:00:00' ) ) as $r ) {
+			$hits[ (int) $r->product_id ] = array( (int) $r->a, (int) $r->b, (int) $r->c );
+		}
+	}
+
+	/* Verkäufe: eBay (Kartenbestand Sammlung) und Shop Bestellungen */
+	$sales = array();
+	foreach ( (array) get_option( 'rk_kb_ebay_sold', array() ) as $s ) {
+		if ( empty( $s['d'] ) || $s['d'] < $d28 ) {
+			continue;
+		}
+		$sales[] = array( 'pl' => rk_mv_player( $s['t'] ), 'd' => $s['d'], 'q' => max( 1, (int) $s['q'] ), 'src' => 'eBay' );
+	}
+	if ( function_exists( 'wc_get_orders' ) ) {
+		foreach ( wc_get_orders( array( 'limit' => 500, 'status' => array( 'wc-processing', 'wc-completed', 'wc-on-hold' ), 'date_created' => '>=' . $d28 ) ) as $o ) {
+			$d = $o->get_date_created() ? $o->get_date_created()->date( 'Y-m-d' ) : '';
+			foreach ( $o->get_items() as $it ) {
+				$sales[] = array( 'pl' => rk_mv_player( $it->get_name() ), 'd' => $d, 'q' => max( 1, (int) $it->get_quantity() ), 'src' => 'Shop' );
+			}
+		}
+	}
+
+	/* Pro Karte und pro Spieler zusammenfassen */
+	$cards   = array();
+	$players = array();
+	$wmap    = array();
+	foreach ( $watch as $iid => $w ) {
+		$wmap[ $iid ] = $w;
+	}
+	foreach ( $prods as $p ) {
+		$pid = (int) $p->ID;
+		$pl  = rk_mv_player( $p->post_title );
+		$h   = isset( $hits[ $pid ] ) ? $hits[ $pid ] : array( 0, 0, 0 );
+		$wc  = 0;
+		$age = (int) floor( ( $now - strtotime( $p->post_date ) ) / DAY_IN_SECONDS );
+		foreach ( rk_mv_ebay_ids( $pid ) as $iid ) {
+			if ( isset( $wmap[ $iid ] ) ) {
+				$wc += $wmap[ $iid ]['w'];
+				if ( ! empty( $wmap[ $iid ]['d'] ) ) {
+					$age = max( $age, (int) floor( ( $now - strtotime( $wmap[ $iid ]['d'] ) ) / DAY_IN_SECONDS ) );
+				}
+			}
+		}
+		$cards[ $pid ] = array( 'pid' => $pid, 'title' => $p->post_title, 'pl' => $pl, 'v30' => $h[2], 'v14' => $h[0], 'w' => $wc, 'age' => $age );
+		if ( $pl ) {
+			$k = rk_mv_key( $pl );
+			if ( ! isset( $players[ $k ] ) ) {
+				$players[ $k ] = array( 'pl' => $pl, 'n' => 0, 's14' => 0, 's_prev' => 0, 'v14' => 0, 'v_prev' => 0, 'w' => 0 );
+			}
+			$players[ $k ]['n']++;
+			$players[ $k ]['v14']    += $h[0];
+			$players[ $k ]['v_prev'] += $h[1];
+			$players[ $k ]['w']      += $wc;
+		}
+	}
+	foreach ( $sales as $s ) {
+		if ( ! $s['pl'] ) {
+			continue;
+		}
+		$k = rk_mv_key( $s['pl'] );
+		if ( ! isset( $players[ $k ] ) ) {
+			$players[ $k ] = array( 'pl' => $s['pl'], 'n' => 0, 's14' => 0, 's_prev' => 0, 'v14' => 0, 'v_prev' => 0, 'w' => 0 );
+		}
+		if ( $s['d'] >= $d14 ) {
+			$players[ $k ]['s14'] += $s['q'];
+		} else {
+			$players[ $k ]['s_prev'] += $s['q'];
+		}
+	}
+	foreach ( $players as $k => $p ) {
+		$now_s  = $p['s14'] * 5 + $p['v14'] + $p['w'] * 2;
+		$prev_s = $p['s_prev'] * 5 + $p['v_prev'] + $p['w'] * 2;
+		$players[ $k ]['score'] = $now_s;
+		$players[ $k ]['delta'] = $now_s - $prev_s;
+	}
+	return array( 'cards' => $cards, 'players' => $players, 'watch_ts' => (int) get_option( 'rk_mv_watch_ts', 0 ), 'has_hits' => ! empty( $hits ), 'n_sales' => count( $sales ) );
+}
+
+/* Aktionen */
+add_action( 'wp_ajax_rk_mv_act', function () {
+	if ( ! current_user_can( 'manage_woocommerce' ) || ! check_ajax_referer( 'rk_mv', 'nonce', false ) ) {
+		wp_send_json_error( 'kein Zugriff' );
+	}
+	$do = isset( $_POST['do'] ) ? sanitize_key( $_POST['do'] ) : '';
+	if ( 'watch' === $do ) {
+		$w = rk_mv_pull_watch( true );
+		wp_send_json_success( array( 'n' => count( $w ) ) );
+	}
+	$pid = isset( $_POST['pid'] ) ? absint( $_POST['pid'] ) : 0;
+	$p   = $pid ? wc_get_product( $pid ) : null;
+	if ( 'price' === $do && $p ) {
+		$v = isset( $_POST['v'] ) ? (float) str_replace( ',', '.', wp_unslash( $_POST['v'] ) ) : 0;
+		if ( $v <= 0 ) {
+			wp_send_json_error( 'Preis ungültig' );
+		}
+		$p->set_regular_price( wc_format_decimal( $v, 2 ) );
+		if ( ! $p->get_sale_price() ) {
+			$p->set_price( wc_format_decimal( $v, 2 ) );
+		}
+		$p->save();
+		wp_send_json_success( array( 'price' => wp_strip_all_tags( wc_price( $p->get_price() ) ) ) );
+	}
+	wp_send_json_error( 'unbekannt' );
+} );
+
+/* Admin Seite */
+add_action( 'admin_menu', function () {
+	add_submenu_page( 'woocommerce', 'Market Movers', 'Market Movers', 'manage_woocommerce', 'rk-market-movers', 'rk_mv_page' );
+}, 100 );
+add_action( 'admin_footer', function () {
+	if ( empty( $_GET['page'] ) || ! in_array( $_GET['page'], array( 'rk-kartenbestand', 'rk-kb-eingang' ), true ) ) { // phpcs:ignore
+		return;
+	}
+	?>
+	<script>
+	(function(){
+		if(document.querySelector('a[data-rk-mv]'))return;
+		var links=[].slice.call(document.querySelectorAll('a')).filter(function(a){return /page=rk-kb-eingang/.test(a.getAttribute('href')||'');});
+		if(!links.length)return;var s=links[0],e=s.cloneNode(true);
+		e.setAttribute('href',<?php echo wp_json_encode( admin_url( 'admin.php?page=rk-market-movers' ) ); ?>);e.setAttribute('data-rk-mv','1');
+		e.classList.remove('nav-tab-active');e.removeAttribute('aria-current');e.textContent='Market Movers';
+		s.parentNode.insertBefore(e,s.nextSibling);
+	})();
+	</script>
+	<?php
+}, 20 );
+
+function rk_mv_page() {
+	$tab  = isset( $_GET['tab'] ) ? sanitize_key( $_GET['tab'] ) : 'spieler'; // phpcs:ignore
+	$sub  = isset( $_GET['v'] ) ? sanitize_key( $_GET['v'] ) : ''; // phpcs:ignore
+	$data = rk_mv_data();
+	$base = admin_url( 'admin.php?page=rk-market-movers' );
+	$kb   = admin_url( 'admin.php?page=rk-kartenbestand' );
+	?>
+	<div class="wrap">
+		<h1>Market Movers</h1>
+		<p><a href="<?php echo esc_url( $kb ); ?>">← Kartenbestand</a> · Grundlage sind nur deine eigenen Daten: Verkäufe auf eBay und im Shop (letzte 28 Tage), Aufrufe im Shop und eBay Beobachter.
+			eBay Beobachter Stand: <?php echo $data['watch_ts'] ? esc_html( wp_date( 'd.m. H:i', $data['watch_ts'] ) ) : 'noch nie'; ?>
+			<button class="button" id="rk-mv-watch">eBay jetzt abrufen</button> <span id="rk-mv-st"></span></p>
+		<h2 class="nav-tab-wrapper">
+			<a class="nav-tab<?php echo 'spieler' === $tab ? ' nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'spieler', $base ) ); ?>">Spieler im Trend</a>
+			<a class="nav-tab<?php echo 'karten' === $tab ? ' nav-tab-active' : ''; ?>" href="<?php echo esc_url( add_query_arg( 'tab', 'karten', $base ) ); ?>">Verkaufsdaten</a>
+		</h2>
+	<?php if ( 'spieler' === $tab ) :
+		$pl = array_values( array_filter( $data['players'], function ( $p ) {
+			return $p['score'] > 0 && $p['n'] > 0;
+		} ) );
+		$fall = 'ab' === $sub;
+		usort( $pl, function ( $a, $b ) use ( $fall ) {
+			return $fall ? ( $a['delta'] <=> $b['delta'] ) : ( ( $b['delta'] <=> $a['delta'] ) ?: ( $b['score'] <=> $a['score'] ) );
+		} );
+		if ( $fall ) {
+			$pl = array_filter( $pl, function ( $p ) {
+				return $p['delta'] < 0;
+			} );
+		}
+		?>
+		<p class="subsubsub" style="float:none">
+			<a href="<?php echo esc_url( add_query_arg( array( 'tab' => 'spieler' ), $base ) ); ?>"<?php echo $fall ? '' : ' class="current"'; ?>>Kommen gerade</a> |
+			<a href="<?php echo esc_url( add_query_arg( array( 'tab' => 'spieler', 'v' => 'ab' ), $base ) ); ?>"<?php echo $fall ? ' class="current"' : ''; ?>>Lassen nach</a>
+		</p>
+		<p style="color:#555">Spieler, deren Karten bei deinen Kunden gerade mehr gefragt sind als in den 14 Tagen davor. Punkte: Verkauf 5, eBay Beobachter 2, Shop Aufruf 1. Nur Spieler, von denen du noch Karten auf Lager hast.</p>
+		<table class="widefat striped">
+			<thead><tr><th>Spieler</th><th>Trend</th><th>Verkauft 14 T. (davor)</th><th>Aufrufe 14 T. (davor)</th><th>eBay Beobachter</th><th>Karten auf Lager</th><th></th></tr></thead>
+			<tbody>
+			<?php if ( ! $pl ) : ?><tr><td colspan="7">Noch keine Daten in dieser Ansicht.</td></tr><?php endif; ?>
+			<?php foreach ( array_slice( $pl, 0, 60 ) as $p ) : ?>
+				<tr>
+					<td><strong><?php echo esc_html( $p['pl'] ); ?></strong></td>
+					<td><span style="font-weight:600;color:<?php echo $p['delta'] >= 0 ? '#008a20' : '#d40000'; ?>"><?php echo esc_html( ( $p['delta'] > 0 ? '▲ +' : ( $p['delta'] < 0 ? '▼ ' : '' ) ) . $p['delta'] ); ?></span> <small>(<?php echo esc_html( $p['score'] ); ?> Punkte)</small></td>
+					<td><?php echo esc_html( $p['s14'] . ' (' . $p['s_prev'] . ')' ); ?></td>
+					<td><?php echo esc_html( $p['v14'] . ' (' . $p['v_prev'] . ')' ); ?></td>
+					<td><?php echo esc_html( $p['w'] ); ?></td>
+					<td><?php echo esc_html( $p['n'] ); ?></td>
+					<td><a class="button" href="<?php echo esc_url( add_query_arg( array( 'tab' => 'karten', 'v' => 'alle', 'q' => $p['pl'] ), $base ) ); ?>">Karten ansehen</a></td>
+				</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+	<?php else :
+		$sub   = $sub ? $sub : 'gefragt';
+		$q     = isset( $_GET['q'] ) ? sanitize_text_field( wp_unslash( $_GET['q'] ) ) : ''; // phpcs:ignore
+		$cards = array_values( $data['cards'] );
+		$pls   = $data['players'];
+		if ( $q ) {
+			$qk    = rk_mv_key( $q );
+			$cards = array_filter( $cards, function ( $c ) use ( $qk ) {
+				return false !== strpos( rk_mv_key( $c['title'] ), $qk );
+			} );
+		} elseif ( 'gefragt' === $sub ) {
+			$cards = array_filter( $cards, function ( $c ) {
+				return $c['w'] >= 2 || $c['v30'] >= 5;
+			} );
+			usort( $cards, function ( $a, $b ) {
+				return ( $b['w'] * 2 + $b['v30'] ) <=> ( $a['w'] * 2 + $a['v30'] );
+			} );
+		} elseif ( 'liegen' === $sub ) {
+			$cards = array_filter( $cards, function ( $c ) {
+				return $c['age'] >= 60 && 0 === $c['w'] && $c['v30'] <= 1;
+			} );
+			usort( $cards, function ( $a, $b ) {
+				return $b['age'] <=> $a['age'];
+			} );
+		} else {
+			usort( $cards, function ( $a, $b ) {
+				return ( $b['w'] * 2 + $b['v30'] ) <=> ( $a['w'] * 2 + $a['v30'] );
+			} );
+		}
+		$views = array( 'gefragt' => 'Gefragt (Beobachter oder Aufrufe)', 'liegen' => 'Ladenhüter (ab 60 Tagen, kein Interesse)', 'alle' => 'Alle Karten' );
+		$kbn   = '';
+		?>
+		<p class="subsubsub" style="float:none">
+			<?php $i = 0; foreach ( $views as $k => $l ) : ?>
+				<?php echo $i++ ? ' | ' : ''; ?><a href="<?php echo esc_url( add_query_arg( array( 'tab' => 'karten', 'v' => $k ), $base ) ); ?>"<?php echo $k === $sub && ! $q ? ' class="current"' : ''; ?>><?php echo esc_html( $l ); ?></a>
+			<?php endforeach; ?>
+			<?php if ( $q ) : ?> | Suche: <strong><?php echo esc_html( $q ); ?></strong><?php endif; ?>
+		</p>
+		<p style="color:#555"><?php echo esc_html( count( $cards ) ); ?> Karten. Gefragt: lohnt sich ein höherer Preis oder behalten. Ladenhüter: Preis senken oder in eine günstigere Kiste schieben.</p>
+		<table class="widefat striped">
+			<thead><tr><th style="width:52px"></th><th>Karte</th><th>Preis</th><th>eBay Beobachter</th><th>Aufrufe 30 T.</th><th>Online seit</th><th>Spieler verkauft 14 T.</th><th>Aktion</th></tr></thead>
+			<tbody>
+			<?php if ( ! $cards ) : ?><tr><td colspan="8">Keine Karten in dieser Ansicht.</td></tr><?php endif; ?>
+			<?php foreach ( array_slice( $cards, 0, 300 ) as $c ) : $p = wc_get_product( $c['pid'] ); if ( ! $p ) { continue; } $pk = $c['pl'] ? rk_mv_key( $c['pl'] ) : ''; ?>
+				<tr data-pid="<?php echo esc_attr( $c['pid'] ); ?>" data-sku="<?php echo esc_attr( $p->get_sku() ); ?>">
+					<td><?php echo $p->get_image( array( 46, 46 ) ); // phpcs:ignore ?></td>
+					<td><a href="<?php echo esc_url( get_edit_post_link( $c['pid'] ) ); ?>"><?php echo esc_html( $p->get_name() ); ?></a><br><small><?php echo esc_html( $p->get_sku() ); ?></small></td>
+					<td class="rk-mv-pr"><?php echo wp_kses_post( wc_price( $p->get_price() ) ); ?></td>
+					<td><?php echo esc_html( $c['w'] ); ?></td>
+					<td><?php echo esc_html( $c['v30'] ); ?></td>
+					<td><?php echo esc_html( $c['age'] . ' Tage' ); ?></td>
+					<td><?php echo esc_html( $pk && isset( $pls[ $pk ] ) ? $pls[ $pk ]['s14'] : 0 ); ?></td>
+					<td style="white-space:nowrap"><input type="text" class="rk-mv-v" value="<?php echo esc_attr( number_format( (float) $p->get_price(), 2, ',', '' ) ); ?>" style="width:62px"> <button class="button rk-mv-save">Preis setzen</button> <button class="button rk-mv-keep">Behalten</button></td>
+				</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
+		<p style="color:#666">„Preis setzen“ ändert den Shop Preis, auf eBay bitte selbst nachziehen. „Behalten“ stellt die Karte im Kartenbestand auf behalten.</p>
+	<?php endif; ?>
+	</div>
+	<script>
+	(function(){
+		var aj=ajaxurl,n=<?php echo wp_json_encode( wp_create_nonce( 'rk_mv' ) ); ?>,st=document.getElementById('rk-mv-st');
+		function post(d){d.action='rk_mv_act';d.nonce=n;return fetch(aj,{method:'POST',credentials:'same-origin',body:new URLSearchParams(d)}).then(function(r){return r.json();});}
+		document.getElementById('rk-mv-watch').addEventListener('click',function(e){e.preventDefault();st.textContent='rufe eBay ab …';post({do:'watch'}).then(function(r){st.textContent=r.success?(r.data.n+' eBay Angebote geladen, Seite neu laden'):'Fehler';});});
+		var kbn=null;function kbNonce(){if(kbn!==null)return Promise.resolve(kbn);return fetch(<?php echo wp_json_encode( $kb . '&tab=bestand' ); ?>,{credentials:'same-origin'}).then(function(r){return r.text();}).then(function(t){var i=t.indexOf('rk_kb_aktion');var seg=i<0?'':t.slice(Math.max(0,i-800),i);var all=seg.match(/nonce\s*=\s*"([a-f0-9]{10})"/g)||[];kbn=all.length?all[all.length-1].match(/"([a-f0-9]{10})"/)[1]:'';return kbn;});}
+		document.querySelectorAll('.rk-mv-save').forEach(function(b){b.addEventListener('click',function(e){e.preventDefault();var tr=b.closest('tr');b.textContent='…';post({do:'price',pid:tr.dataset.pid,v:tr.querySelector('.rk-mv-v').value}).then(function(r){b.textContent=r.success?'Gespeichert':'Fehler';if(r.success)tr.querySelector('.rk-mv-pr').textContent=r.data.price;});});});
+		document.querySelectorAll('.rk-mv-keep').forEach(function(b){b.addEventListener('click',function(e){e.preventDefault();var tr=b.closest('tr');b.textContent='…';kbNonce().then(function(kn){if(!kn){b.textContent='Kartenbestand nicht erreichbar';return;}return fetch(aj,{method:'POST',credentials:'same-origin',body:new URLSearchParams({action:'rk_kb_aktion',nonce:kn,sku:tr.dataset.sku,aktion:'behalten'})}).then(function(r){return r.json();}).then(function(r){b.textContent=r.success?'Behalten ✓':'Fehler';});});});});
+	})();
+	</script>
+	<?php
+}
