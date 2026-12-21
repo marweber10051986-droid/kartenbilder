@@ -1,0 +1,57 @@
+
+/* ---------- 15 % Umstellung fuer bestehende Abonnenten (21.12.2026) ---------- */
+add_action( 'admin_init', function () {
+	if ( get_option( 'rk_nl_mig15' ) || ! class_exists( 'WC_Coupon' ) || ! function_exists( 'rk_nl_create_coupon' ) ) {
+		return;
+	}
+	update_option( 'rk_nl_mig15', current_time( 'mysql' ), false );
+	$subs = get_posts( array(
+		'post_type'   => 'rk_subscriber',
+		'post_status' => 'any',
+		'numberposts' => -1,
+		'meta_key'    => '_rk_status',
+		'meta_value'  => 'confirmed',
+	) );
+	$log = array();
+	foreach ( $subs as $sub ) {
+		$email = $sub->post_title;
+		$old   = get_post_meta( $sub->ID, '_rk_coupon', true );
+		if ( $old ) {
+			$oc = new WC_Coupon( $old );
+			if ( $oc->get_id() ) {
+				if ( $oc->get_usage_count() > 0 ) {
+					$log[] = $email . ': alter Code schon eingeloest';
+					continue;
+				}
+				if ( (float) $oc->get_amount() >= RK_NL_DISCOUNT ) {
+					$oc->set_exclude_sale_items( true );
+					$oc->save();
+					$log[] = $email . ': hat schon ' . RK_NL_DISCOUNT . ' %';
+					continue;
+				}
+				wp_trash_post( $oc->get_id() );
+			}
+		}
+		$code = rk_nl_create_coupon( $email );
+		if ( ! $code ) {
+			continue;
+		}
+		update_post_meta( $sub->ID, '_rk_coupon', $code );
+		$unsub = add_query_arg( 'rk_nl_unsub', get_post_meta( $sub->ID, '_rk_token', true ), home_url( '/' ) );
+		$ok    = rk_nl_mail(
+			$email,
+			'Mehr Rabatt: dein neuer ' . (int) RK_NL_DISCOUNT . ' % Gutschein von Rookie Business',
+			'<p style="font-size:16px;line-height:1.6">Gute Nachricht: Wir haben den Newsletter Rabatt erhöht. Statt 5 % bekommst du jetzt ' . (int) RK_NL_DISCOUNT . ' % auf deine erste Bestellung. Dein alter Code ist damit ersetzt, hier ist dein neuer:</p>'
+			. '<p style="margin:24px 0;font-size:28px;font-weight:800;letter-spacing:.08em;color:#ff3b30">' . esc_html( $code ) . '</p>'
+			. '<p style="font-size:14px;line-height:1.6;color:#cfcfcf">' . rk_nl_coupon_terms() . '</p>'
+			. '<p style="margin:28px 0"><a href="' . esc_url( wc_get_page_permalink( 'shop' ) ) . '" style="background:#ff3b30;color:#fff;padding:14px 22px;text-decoration:none;font-weight:700;display:inline-block">Zum Shop</a></p>'
+			. '<p style="font-size:12px;color:#8c8c8c">Du willst keinen Newsletter mehr? <a href="' . esc_url( $unsub ) . '" style="color:#8c8c8c">Hier abmelden</a>.</p>'
+		);
+		$log[] = $email . ': neuer Code ' . $code . ( $ok ? ' gesendet' : ' MAIL FEHLER' );
+	}
+	update_option( 'rk_nl_mig15_log', $log, false );
+} );
+
+function rk_nl_coupon_terms() {
+	return (int) RK_NL_DISCOUNT . ' % Rabatt auf deine erste Bestellung. Einmal einlösbar und nur mit dieser E-Mail Adresse gültig. Nicht kombinierbar mit anderen Rabattaktionen: gilt nicht für Sale Artikel, nicht zusammen mit anderen Gutscheinen und nicht zusätzlich zum Mengenrabatt (es zählt automatisch der höhere Rabatt). Gib den Code einfach im Warenkorb ein.';
+}
