@@ -1,0 +1,78 @@
+
+/* ---------- Market Movers: Preise und Trends von Midpoint (cardcenteringtool.com), 21.12.2026 ---------- */
+function rk_mm_rpc( $body, $sid = '' ) {
+	$h = array( 'Content-Type' => 'application/json', 'Accept' => 'application/json, text/event-stream' );
+	if ( $sid ) {
+		$h['Mcp-Session-Id'] = $sid;
+	}
+	$r = wp_remote_post( 'https://mcp.cardcenteringtool.com/mcp', array( 'timeout' => 30, 'headers' => $h, 'body' => wp_json_encode( $body ) ) );
+	if ( is_wp_error( $r ) ) {
+		return $r;
+	}
+	$raw = wp_remote_retrieve_body( $r );
+	$sid = wp_remote_retrieve_header( $r, 'mcp-session-id' );
+	$js  = json_decode( $raw, true );
+	if ( null === $js && preg_match_all( '/^data:\s*(.+)$/m', $raw, $m ) ) {
+		foreach ( $m[1] as $line ) {
+			$try = json_decode( trim( $line ), true );
+			if ( is_array( $try ) && isset( $try['id'] ) ) {
+				$js = $try;
+			}
+		}
+	}
+	return array( 'code' => wp_remote_retrieve_response_code( $r ), 'sid' => $sid, 'json' => $js, 'raw' => null === $js ? substr( $raw, 0, 2000 ) : '' );
+}
+function rk_mm_session() {
+	$sid = get_transient( 'rk_mm_sid' );
+	if ( $sid ) {
+		return $sid;
+	}
+	$i = rk_mm_rpc( array( 'jsonrpc' => '2.0', 'id' => 1, 'method' => 'initialize', 'params' => array( 'protocolVersion' => '2025-03-26', 'capabilities' => new stdClass(), 'clientInfo' => array( 'name' => 'rookie-business', 'version' => '1.0' ) ) ) );
+	if ( is_wp_error( $i ) ) {
+		return '';
+	}
+	$sid = $i['sid'] ? $i['sid'] : 'none';
+	rk_mm_rpc( array( 'jsonrpc' => '2.0', 'method' => 'notifications/initialized' ), 'none' === $sid ? '' : $sid );
+	set_transient( 'rk_mm_sid', $sid, 20 * MINUTE_IN_SECONDS );
+	return $sid;
+}
+/* Ruft ein Midpoint Tool auf und liefert den Text oder die strukturierten Daten */
+function rk_mm_tool( $name, $args = array() ) {
+	$sid = rk_mm_session();
+	$r   = rk_mm_rpc( array( 'jsonrpc' => '2.0', 'id' => wp_rand( 2, 99999 ), 'method' => 'tools/call', 'params' => array( 'name' => $name, 'arguments' => (object) $args ) ), 'none' === $sid ? '' : $sid );
+	if ( is_wp_error( $r ) ) {
+		return $r;
+	}
+	if ( empty( $r['json'] ) && 404 === (int) $r['code'] ) {
+		delete_transient( 'rk_mm_sid' );
+	}
+	$res = isset( $r['json']['result'] ) ? $r['json']['result'] : null;
+	if ( ! $res ) {
+		return new WP_Error( 'rk_mm', 'Antwort ' . $r['code'] . ': ' . wp_json_encode( $r['json'] ? $r['json'] : $r['raw'] ) );
+	}
+	if ( isset( $res['structuredContent'] ) ) {
+		return $res['structuredContent'];
+	}
+	$txt = '';
+	foreach ( (array) ( isset( $res['content'] ) ? $res['content'] : array() ) as $c ) {
+		if ( isset( $c['text'] ) ) {
+			$txt .= $c['text'];
+		}
+	}
+	$js = json_decode( $txt, true );
+	return null === $js ? $txt : $js;
+}
+add_action( 'wp_ajax_rk_mm_debug', function () {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_send_json_error( 'kein Zugriff' );
+	}
+	$what = isset( $_POST['what'] ) ? sanitize_key( $_POST['what'] ) : 'list'; // phpcs:ignore
+	if ( 'list' === $what ) {
+		$sid = rk_mm_session();
+		$r   = rk_mm_rpc( array( 'jsonrpc' => '2.0', 'id' => 7, 'method' => 'tools/list' ), 'none' === $sid ? '' : $sid );
+		wp_send_json_success( is_wp_error( $r ) ? $r->get_error_message() : $r );
+	}
+	$args = isset( $_POST['args'] ) ? json_decode( wp_unslash( $_POST['args'] ), true ) : array(); // phpcs:ignore
+	$out  = rk_mm_tool( sanitize_text_field( wp_unslash( $_POST['tool'] ) ), is_array( $args ) ? $args : array() ); // phpcs:ignore
+	wp_send_json_success( is_wp_error( $out ) ? $out->get_error_message() : $out );
+} );
