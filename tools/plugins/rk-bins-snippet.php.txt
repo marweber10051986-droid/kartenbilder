@@ -1,0 +1,89 @@
+
+/* ---------- Startseite: Preis Kisten "Value Bins" unter dem Hero (21.12.2026) ---------- */
+function rk_kt_bins() {
+	return array(
+		array( 't' => '1 € Kiste', 'max' => 1, 'min' => 0, 'd' => 'Base Cards und Team Karten ab 0,80 €. Für Team Sammler, Set Builder und alle, die gern stöbern.', 'l' => 'Karten bis 1 € ansehen' ),
+		array( 't' => '3 € Kiste', 'max' => 3, 'min' => 0, 'd' => 'Rookies, Inserts und Parallels mit etwas mehr Sammlerwert, ohne dafür viel auszugeben.', 'l' => 'Karten bis 3 € ansehen' ),
+		array( 't' => '5 € Kiste', 'max' => 5, 'min' => 0, 'd' => 'Bessere Rookies, Starspieler und Refractors, die einen genaueren Blick lohnen.', 'l' => 'Karten bis 5 € ansehen' ),
+		array( 't' => 'Highlights', 'max' => 0, 'min' => 5, 'd' => 'Nummerierte Karten, Stars und seltene Parallels für die besondere Ecke der Sammlung.', 'l' => 'Karten ab 5 € ansehen' ),
+	);
+}
+function rk_kt_bins_html() {
+	$c = get_transient( 'rk_kt_bins_v1' );
+	if ( false !== $c ) {
+		return $c;
+	}
+	$shop  = wc_get_page_permalink( 'shop' );
+	$cards = '';
+	foreach ( rk_kt_bins() as $b ) {
+		$meta = array( 'key' => '_price', 'type' => 'DECIMAL(10,2)' );
+		if ( $b['max'] ) {
+			$meta['value']   = $b['max'];
+			$meta['compare'] = '<=';
+		} else {
+			$meta['value']   = $b['min'];
+			$meta['compare'] = '>=';
+		}
+		$q    = new WP_Query( array(
+			'post_type'      => 'product',
+			'post_status'    => 'publish',
+			'posts_per_page' => 3,
+			'orderby'        => 'rand',
+			'fields'         => 'ids',
+			'meta_query'     => array( $meta, array( 'key' => '_stock_status', 'value' => 'instock' ) ),
+			'tax_query'      => array( array( 'taxonomy' => 'product_visibility', 'field' => 'name', 'terms' => array( 'exclude-from-catalog' ), 'operator' => 'NOT IN' ) ),
+		) );
+		$imgs = '';
+		foreach ( $q->posts as $i => $id ) {
+			$src = get_the_post_thumbnail_url( $id, 'woocommerce_thumbnail' );
+			if ( $src ) {
+				$imgs .= '<img class="rk-vb__img rk-vb__img--' . $i . '" src="' . esc_url( $src ) . '" alt="" loading="lazy">';
+			}
+		}
+		$url    = $b['max'] ? add_query_arg( array( 'max_price' => $b['max'], 'orderby' => 'date' ), $shop ) : add_query_arg( array( 'min_price' => $b['min'], 'orderby' => 'price-desc' ), $shop );
+		$cards .= '<a class="rk-vb__card" href="' . esc_url( $url ) . '">'
+			. '<div class="rk-vb__pics">' . $imgs . '</div>'
+			. '<h3 class="rk-vb__t">' . esc_html( $b['t'] ) . '</h3>'
+			. '<p class="rk-vb__n">' . number_format_i18n( (int) $q->found_posts ) . ' Karten</p>'
+			. '<p class="rk-vb__d">' . esc_html( $b['d'] ) . '</p>'
+			. '<span class="rk-vb__l">' . esc_html( $b['l'] ) . ' →</span></a>';
+	}
+	$html = '<section class="rk-vb"><div class="rk-vb__in"><h2 class="rk-vb__h">Die Value Bins<span>.</span></h2><div class="rk-vb__grid">' . $cards . '</div></div></section>';
+	set_transient( 'rk_kt_bins_v1', $html, 6 * HOUR_IN_SECONDS );
+	return $html;
+}
+add_filter( 'do_shortcode_tag', function ( $out, $tag ) {
+	if ( 'rk_home' !== $tag || false !== strpos( $out, 'class="rk-vb"' ) ) {
+		return $out;
+	}
+	$p = strpos( $out, 'class="rk-h-hero"' );
+	$e = false === $p ? false : strpos( $out, '</section>', $p );
+	if ( false === $e ) {
+		return $out;
+	}
+	$e += 10;
+	return substr( $out, 0, $e ) . rk_kt_bins_html() . substr( $out, $e );
+}, 11, 2 );
+add_action( 'wp_head', function () {
+	if ( ! is_front_page() ) {
+		return;
+	}
+	echo '<style id="rk-vb-css">'
+		. '.rk-vb{background:#f6f4f0;padding:56px 20px}'
+		. '.rk-vb__in{max-width:1200px;margin:0 auto}'
+		. '.rk-vb__h{font-family:Oswald,sans-serif;font-weight:500;font-size:clamp(28px,3.4vw,44px);margin:0 0 24px;color:#000}.rk-vb__h span{color:#d40000}'
+		. '.rk-vb__grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}'
+		. '.rk-vb__card{display:flex;flex-direction:column;align-items:center;text-align:center;background:#ece8e1;border-radius:8px;padding:24px 22px 26px;text-decoration:none;color:#222;transition:transform .2s ease,box-shadow .2s ease}'
+		. '.rk-vb__card:hover{transform:translateY(-3px);box-shadow:0 10px 26px rgba(0,0,0,.08)}'
+		. '.rk-vb__pics{position:relative;width:100%;height:150px;margin-bottom:18px}'
+		. '.rk-vb__img{position:absolute;top:8px;left:50%;height:132px;width:auto;border-radius:3px;box-shadow:0 6px 16px rgba(0,0,0,.22);background:#fff}'
+		. '.rk-vb__img--0{transform:translateX(-118%) rotate(-9deg)}.rk-vb__img--1{transform:translateX(-50%);z-index:2;top:0}.rk-vb__img--2{transform:translateX(18%) rotate(9deg)}'
+		. '.rk-vb__t{font-family:Oswald,sans-serif;font-weight:500;font-size:24px;margin:0;color:#000}'
+		. '.rk-vb__n{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#d40000;font-weight:700;margin:6px 0 10px}'
+		. '.rk-vb__d{font-size:14px;line-height:1.6;color:#444;margin:0 0 16px;flex:1}'
+		. '.rk-vb__l{font-size:14px;font-weight:600;color:#d40000}'
+		. '.rk-vb__card:hover .rk-vb__l{text-decoration:underline}'
+		. '@media(max-width:900px){.rk-vb__grid{grid-template-columns:repeat(2,minmax(0,1fr))}}'
+		. '@media(max-width:520px){.rk-vb{padding:40px 14px}.rk-vb__grid{grid-template-columns:1fr}.rk-vb__pics{height:130px}.rk-vb__img{height:115px}}'
+		. '</style>';
+}, 100 );
