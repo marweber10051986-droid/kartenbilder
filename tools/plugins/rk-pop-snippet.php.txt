@@ -1,0 +1,62 @@
+
+/* ---------- Willkommens Banner: 15 % bei Newsletter Anmeldung (21.12.2026) ---------- */
+add_action( 'wp_footer', function () {
+	if ( is_admin() || ! shortcode_exists( 'rookie_newsletter' ) ) {
+		return;
+	}
+	if ( ( function_exists( 'is_cart' ) && is_cart() ) || ( function_exists( 'is_checkout' ) && is_checkout() ) || ( function_exists( 'is_account_page' ) && is_account_page() ) ) {
+		return;
+	}
+	?>
+	<div class="rk-pop" id="rk-pop" hidden>
+		<div class="rk-pop__card" role="dialog" aria-modal="true" aria-labelledby="rk-pop-h">
+			<button type="button" class="rk-pop__x" aria-label="Schließen">×</button>
+			<p class="rk-pop__k">Willkommen bei Rookie Business</p>
+			<h2 class="rk-pop__h" id="rk-pop-h"><span>15 %</span> auf deine erste Bestellung</h2>
+			<p class="rk-pop__t">Melde dich für unseren Newsletter an. Dein persönlicher Rabattcode kommt direkt per Mail, dazu neue Karten und Aktionen zuerst.</p>
+			<?php echo do_shortcode( '[rookie_newsletter]' ); // phpcs:ignore ?>
+			<button type="button" class="rk-pop__no">Nein danke, weiter stöbern</button>
+		</div>
+	</div>
+	<style id="rk-pop-css">
+	.rk-pop{position:fixed;inset:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(7px);backdrop-filter:blur(7px);opacity:0;transition:opacity .3s ease}
+	.rk-pop[hidden]{display:none}
+	.rk-pop.is-on{opacity:1}
+	.rk-pop__card{position:relative;width:100%;max-width:460px;background:#fff;color:#111;border-top:6px solid #d40000;border-radius:6px;padding:36px 32px 26px;box-shadow:0 24px 60px rgba(0,0,0,.35);text-align:center;font-size:15px;line-height:1.55}
+	.rk-pop__x{position:absolute;top:10px;right:12px;width:40px;height:40px;border:0;background:none;font-size:28px;line-height:1;color:#555;cursor:pointer}
+	.rk-pop__x:hover{color:#000}
+	.rk-pop__k{margin:0 0 8px;font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:#d40000}
+	.rk-pop__h{margin:0 0 12px;font-family:Oswald,sans-serif;font-weight:600;font-size:34px;line-height:1.05;text-transform:uppercase;color:#000}
+	.rk-pop__h span{color:#d40000;display:block;font-size:64px}
+	.rk-pop__t{margin:0 0 18px;color:#444}
+	.rk-pop .rk-nl{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:0;text-align:left}
+	.rk-pop .rk-nl input[type=email]{flex:1 1 220px;min-width:0;height:48px;border:1px solid #bbb;border-radius:0;padding:0 14px;font-size:15px;background:#fff;color:#111}
+	.rk-pop .rk-nl button[type=submit]{height:48px;padding:0 22px;border:0;border-radius:0;background:#d40000;color:#fff;font-weight:700;text-transform:uppercase;letter-spacing:.04em;cursor:pointer}
+	.rk-pop .rk-nl button[type=submit]:hover{background:#a80000}
+	.rk-pop .rk-nl label{font-size:12px;color:#555;line-height:1.45}
+	.rk-pop .rk-nl a{color:#111;text-decoration:underline}
+	.rk-pop .rk-nl__msg{width:100%;font-size:14px;font-weight:600;color:#111;text-align:center}
+	.rk-pop__no{margin-top:14px;border:0;background:none;color:#666;font-size:13px;text-decoration:underline;cursor:pointer}
+	@media(max-width:480px){.rk-pop__card{padding:30px 20px 20px}.rk-pop__h{font-size:28px}.rk-pop__h span{font-size:52px}}
+	</style>
+	<script>
+	(function(){
+		var p=document.getElementById('rk-pop');if(!p)return;
+		var K='rk_pop_seen';
+		function seen(){try{var v=localStorage.getItem(K);return v&&Date.now()<+v;}catch(e){return /(^|;\s*)rk_pop_seen=1/.test(document.cookie);}}
+		function mark(days){try{localStorage.setItem(K,String(Date.now()+days*864e5));}catch(e){}document.cookie='rk_pop_seen=1;path=/;max-age='+(days*86400)+';SameSite=Lax';}
+		if(/[?&]rk_pop=1/.test(location.search)){try{localStorage.removeItem(K);}catch(e){}}else if(seen()){return;}
+		var last=null;
+		function close(days){mark(days);p.classList.remove('is-on');setTimeout(function(){p.hidden=true;document.documentElement.style.overflow='';if(last&&last.focus)last.focus();},300);document.removeEventListener('keydown',esc);}
+		function esc(e){if(e.key==='Escape')close(30);}
+		function open(){if(seen())return;last=document.activeElement;p.hidden=false;document.documentElement.style.overflow='hidden';requestAnimationFrame(function(){p.classList.add('is-on');});var i=p.querySelector('input[type=email]');if(i)i.focus({preventScroll:true});document.addEventListener('keydown',esc);}
+		p.querySelector('.rk-pop__x').addEventListener('click',function(){close(30);});
+		p.querySelector('.rk-pop__no').addEventListener('click',function(){close(30);});
+		p.addEventListener('click',function(e){if(e.target===p)close(30);});
+		var f=p.querySelector('form.rk-nl');
+		if(f){new MutationObserver(function(){var m=f.querySelector('.rk-nl__msg');if(m&&/danke|bestätig|check|postfach|mail/i.test(m.textContent)&&!/nicht geklappt/i.test(m.textContent)){mark(365);}}).observe(f,{subtree:true,childList:true,characterData:true});}
+		setTimeout(open,2500);
+	})();
+	</script>
+	<?php
+}, 50 );
